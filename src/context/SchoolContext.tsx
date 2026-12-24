@@ -11,14 +11,16 @@ import {
   ModuleKey,
   PaymentRecord,
   PayrollRecord,
+  SchoolClassItem,
   SchoolDatabase,
   SchoolNotification,
   StudentRecord,
   StudyMaterial,
+  TeacherRecord,
   TimetableSlot,
   UserAccount,
 } from '../types/school';
-import { createSeedDatabase } from '../data/seedData';
+import { createSeedDatabase, SCHOOL_CLASSES, SCHOOL_SUBJECTS } from '../data/seedData';
 import {
   flushPendingOps,
   loadCachedDatabase,
@@ -36,6 +38,7 @@ import {
   clearFailedAttempts,
   createSignedSession,
   evaluateLoginLockout,
+  hashPasswordWithSalt,
   loadAttemptMap,
   recordFailedAttemptInMap,
   sanitizeText,
@@ -102,6 +105,18 @@ interface SchoolContextValue {
   deletePayrollRecord: (id: string) => Promise<void>;
   recordPayment: (item: Omit<PaymentRecord, 'id' | 'timestamp' | 'receiptNo'>) => Promise<PaymentRecord>;
   updateSchoolMeta: (partial: Partial<SchoolDatabase['meta']>) => Promise<void>;
+  // Dynamic Classes, Sections, Subjects & Teachers
+  classNames: string[];
+  subjectNames: string[];
+  getSectionsForClass: (className: string) => string[];
+  getSubjectsForClass: (className: string) => string[];
+  upsertSchoolClass: (item: Omit<SchoolClassItem, 'id' | 'createdAt'> & { id?: string }) => Promise<SchoolClassItem>;
+  deleteSchoolClass: (id: string) => Promise<void>;
+  upsertTeacher: (
+    item: Omit<TeacherRecord, 'id' | 'createdAt'> & { id?: string },
+    autoAccount?: { username: string; password: string }
+  ) => Promise<TeacherRecord>;
+  deleteTeacher: (id: string) => Promise<void>;
 }
 
 const SchoolContext = createContext<SchoolContextValue | null>(null);
@@ -156,6 +171,8 @@ function ensureDbShape(raw: Partial<SchoolDatabase> | null, fallback: SchoolData
 
   return {
     meta: { ...fallback.meta, ...(raw?.meta ?? {}), schoolNameEn: 'DAIRAK SCHOOL' },
+    classes: raw?.classes && Object.keys(raw.classes).length > 0 ? raw.classes : fallback.classes,
+    teachers: raw?.teachers ?? fallback.teachers,
     users: Object.keys(mergedUsers).length > 0 ? mergedUsers : fallback.users,
     students: normalizedStudents,
     attendance: raw?.attendance ?? {},
@@ -346,6 +363,13 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           );
           if (!hasRemoteDairak) {
             writeSchoolNode('users/u-super-dairak', seed.users['u-super-dairak']).catch(() => {});
+          }
+          // Auto-migrate v3.1 classes & teachers into legacy Firebase RTDB if missing
+          if (!remote.classes || Object.keys(remote.classes).length === 0) {
+            writeSchoolNode('classes', seed.classes).catch(() => {});
+          }
+          if (!remote.teachers || Object.keys(remote.teachers).length === 0) {
+            writeSchoolNode('teachers', seed.teachers).catch(() => {});
           }
         }
       },
@@ -1042,6 +1066,170 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [db.meta, syncWrite, pushToast]
   );
 
+  // Dynamic cascading selectors pulled live from /derik_school/classes
+  const classNames = useMemo(() => {
+    const names = Object.values(db.classes ?? {}).map((c) => c.name).filter(Boolean);
+    return names.length > 0 ? Array.from(new Set(names)) : [...SCHOOL_CLASSES];
+  }, [db.classes]);
+
+  const subjectNames = useMemo(() => {
+    const set = new Set<string>(SCHOOL_SUBJECTS);
+    Object.values(db.classes ?? {}).forEach((c) => {
+      (c.subjects ?? []).forEach((s) => {
+        if (s.trim()) set.add(s.trim());
+      });
+    });
+    Object.values(db.teachers ?? {}).forEach((t) => {
+      (t.assignedSubjects ?? []).forEach((s) => {
+        if (s.trim()) set.add(s.trim());
+      });
+    });
+    return Array.from(set);
+  }, [db.classes, db.teachers]);
+
+  const getSectionsForClass = useCallback(
+    (className: string): string[] => {
+      const match = Object.values(db.classes ?? {}).find((c) => c.name === className);
+      return match && match.sections?.length > 0 ? match.sections : ['أ'];
+    },
+    [db.classes]
+  );
+
+  const getSubjectsForClass = useCallback(
+    (className: string): string[] => {
+      const match = Object.values(db.classes ?? {}).find((c) => c.name === className);
+      return match && match.subjects?.length > 0 ? match.subjects : subjectNames;
+    },
+    [db.classes, subjectNames]
+  );
+
+  const upsertSchoolClass = useCallback(
+    async (item: Omit<SchoolClassItem, 'id' | 'createdAt'> & { id?: string }) => {
+      const existing = item.id ? db.classes[item.id] : undefined;
+      const id = item.id || `cls-${Date.now()}`;
+      const record: SchoolClassItem = {
+        id,
+        name: sanitizeText(item.name, 80),
+        sections: Array.from(new Set(item.sections.map((s) => sanitizeText(s, 20)).filter(Boolean))),
+        capacity: Math.max(1, Number(item.capacity) || 30),
+        room: sanitizeText(item.room, 60),
+        subjects: Array.from(new Set(item.subjects.map((s) => sanitizeText(s, 60)).filter(Boolean))),
+        createdAt: existing?.createdAt ?? getTodayIso(),
+      };
+      if (record.sections.length === 0) record.sections = ['أ'];
+      const nextClasses = { ...db.classes, [id]: record };
+      setDb((prev) => ({ ...prev, classes: { ...prev.classes, [id]: record } }));
+      await syncWrite(`classes/${id}`, record);
+      // Guarantee existing seeded classes exist if RTDB was migrated just now
+      if (Object.keys(db.classes).length > 0) {
+        await Promise.all(
+          Object.entries(nextClasses)
+            .filter(([k]) => k !== id && k in seed.classes)
+            .map(([k, v]) => writeSchoolNode(`classes/${k}`, v).catch(() => {}))
+        );
+      }
+      pushToast(existing ? 'تم تحديث بيانات الصف' : 'تم إضافة الصف الجديد', record.name, 'success');
+      return record;
+    },
+    [db.classes, seed.classes, syncWrite, pushToast]
+  );
+
+  const deleteSchoolClass = useCallback(
+    async (id: string) => {
+      setDb((prev) => {
+        const next = { ...prev.classes };
+        delete next[id];
+        return { ...prev, classes: next };
+      });
+      await syncRemove(`classes/${id}`);
+      pushToast('تم حذف الصف الدراسي', undefined, 'info');
+    },
+    [syncRemove, pushToast]
+  );
+
+  const upsertTeacher = useCallback(
+    async (
+      item: Omit<TeacherRecord, 'id' | 'createdAt'> & { id?: string },
+      autoAccount?: { username: string; password: string }
+    ) => {
+      const existing = item.id ? db.teachers[item.id] : undefined;
+      const id = item.id || `tch-${Date.now()}`;
+      let linkedUserId = item.linkedUserId ?? existing?.linkedUserId;
+
+      if (autoAccount && autoAccount.username.trim() && autoAccount.password.length >= 6) {
+        const cleanUsername = sanitizeText(autoAccount.username, 64).toLowerCase();
+        const passwordHash = await hashPasswordWithSalt(autoAccount.password);
+        const existingUser = linkedUserId
+          ? db.users[linkedUserId]
+          : Object.values(db.users).find((u) => u.username.toLowerCase() === cleanUsername);
+        const uid = existingUser?.id || `u-tch-${Date.now()}`;
+        const userAccount: UserAccount = {
+          id: uid,
+          username: cleanUsername,
+          passwordHash,
+          fullName: sanitizeText(item.fullName, 120),
+          role: 'teacher',
+          title: sanitizeText(item.specialty ? `مدرّس ${item.specialty}` : 'مدرّس', 120),
+          phone: item.phone ? sanitizeText(item.phone, 32) : undefined,
+          active: true,
+          assignedClasses: item.assignedClasses,
+          assignedSubjects: item.assignedSubjects,
+          permissions: existingUser?.permissions ?? buildDefaultPermissions('teacher'),
+          createdAt: existingUser?.createdAt ?? getTodayIso(),
+        };
+        linkedUserId = uid;
+        setDb((prev) => ({ ...prev, users: { ...prev.users, [uid]: userAccount } }));
+        await syncWrite(`users/${uid}`, userAccount);
+      } else if (linkedUserId && db.users[linkedUserId]) {
+        // Keep linked teacher user's assigned classes & subjects strictly synchronized!
+        const syncedUser: UserAccount = {
+          ...db.users[linkedUserId],
+          fullName: sanitizeText(item.fullName, 120),
+          assignedClasses: item.assignedClasses,
+          assignedSubjects: item.assignedSubjects,
+        };
+        setDb((prev) => ({ ...prev, users: { ...prev.users, [syncedUser.id]: syncedUser } }));
+        await syncWrite(`users/${syncedUser.id}`, syncedUser);
+      }
+
+      const record: TeacherRecord = {
+        id,
+        fullName: sanitizeText(item.fullName, 120),
+        specialty: sanitizeText(item.specialty, 120),
+        phone: sanitizeText(item.phone, 32),
+        salary: Math.max(0, Number(item.salary) || 0),
+        salaryCurrency: item.salaryCurrency,
+        assignedClasses: Array.from(new Set(item.assignedClasses)),
+        assignedSections: Array.from(new Set(item.assignedSections)),
+        assignedSubjects: Array.from(new Set(item.assignedSubjects)),
+        linkedUserId,
+        createdAt: existing?.createdAt ?? getTodayIso(),
+      };
+      setDb((prev) => ({ ...prev, teachers: { ...prev.teachers, [id]: record } }));
+      await syncWrite(`teachers/${id}`, record);
+      pushToast(
+        existing ? 'تم تحديث بيانات المدرّس' : 'تم إضافة المدرّس بنجاح',
+        autoAccount ? `تم إنشاء حساب دخول معزول (${autoAccount.username})` : record.fullName,
+        'success'
+      );
+      return record;
+    },
+    [db.teachers, db.users, syncWrite, pushToast]
+  );
+
+  const deleteTeacher = useCallback(
+    async (id: string) => {
+      setDb((prev) => {
+        const next = { ...prev.teachers };
+        delete next[id];
+        return { ...prev, teachers: next };
+      });
+      await syncRemove(`teachers/${id}`);
+      pushToast('تم حذف سجل المدرّس', undefined, 'info');
+    },
+    [syncRemove, pushToast]
+  );
+
   return (
     <SchoolContext.Provider
       value={{
@@ -1084,6 +1272,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deletePayrollRecord,
         recordPayment,
         updateSchoolMeta,
+        classNames,
+        subjectNames,
+        getSectionsForClass,
+        getSubjectsForClass,
+        upsertSchoolClass,
+        deleteSchoolClass,
+        upsertTeacher,
+        deleteTeacher,
       }}
     >
       {children}

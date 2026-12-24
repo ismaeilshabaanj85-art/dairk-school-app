@@ -10,6 +10,7 @@ export type PermissionState = 'enabled' | 'readonly' | 'locked';
 
 export type ModuleKey =
   | 'dashboard'
+  | 'classes_teachers'
   | 'students_qr'
   | 'gate_scanner'
   | 'grades'
@@ -43,6 +44,7 @@ export interface ModuleMeta {
 
 export const MODULE_LIST: ModuleMeta[] = [
   { key: 'dashboard', label: 'لوحة القيادة الذكية', description: 'ملخص الأداء والمخططات ولوحة الشرف', group: 'لوحة القيادة' },
+  { key: 'classes_teachers', label: 'الصفوف والشعب والكادر التدريسي', description: 'إنشاء الصفوف والشعب والمواد وإدارة المدرّسين بحرية كاملة', group: 'الشؤون الأكاديمية والعلامات' },
   { key: 'students_qr', label: 'الطلاب وبطاقات QR', description: 'سجل الطلاب وتوليد وطباعة البطاقات الذكية A4', group: 'الطلاب والحضور الذكي' },
   { key: 'gate_scanner', label: 'ماسح الحضور والباركود', description: 'مسح بطاقات البوابة وتنبيهات الواتساب الفورية', group: 'الطلاب والحضور الذكي' },
   { key: 'grades', label: 'رصد ورفع العلامات', description: 'الإدخال اليدوي واستيراد ملفات إكسل الذكي', group: 'الشؤون الأكاديمية والعلامات' },
@@ -287,6 +289,30 @@ export interface PayrollRecord {
   timestamp: number;
 }
 
+export interface SchoolClassItem {
+  id: string;
+  name: string;
+  sections: string[];
+  capacity: number;
+  room: string;
+  subjects: string[];
+  createdAt: string;
+}
+
+export interface TeacherRecord {
+  id: string;
+  fullName: string;
+  specialty: string;
+  phone: string;
+  salary: number;
+  salaryCurrency: CurrencyCode;
+  assignedClasses: string[];
+  assignedSections: string[];
+  assignedSubjects: string[];
+  linkedUserId?: string;
+  createdAt: string;
+}
+
 export interface SchoolDatabase {
   meta: {
     schoolName: string;
@@ -296,6 +322,8 @@ export interface SchoolDatabase {
     gateLateTime: string;
     principalName: string;
   };
+  classes: Record<string, SchoolClassItem>;
+  teachers: Record<string, TeacherRecord>;
   users: Record<string, UserAccount>;
   students: Record<string, StudentRecord>;
   attendance: Record<string, AttendanceRecord>;

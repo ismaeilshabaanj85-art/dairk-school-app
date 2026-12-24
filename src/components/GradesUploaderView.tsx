@@ -14,7 +14,6 @@ import { GradeType, StudentRecord } from '../types/school';
 import { canWrite, filterGradesForUser, filterStudentsForUser } from '../utils/permissions';
 import { getTodayIso, matchStudentByArabicName } from '../utils/arabicMatch';
 import { sanitizeExcelCell } from '../utils/security';
-import { SCHOOL_SUBJECTS } from '../data/seedData';
 
 interface ParsedRowPreview {
   rowId: number;
@@ -26,7 +25,7 @@ interface ParsedRowPreview {
 }
 
 export const GradesUploaderView: React.FC = () => {
-  const { db, currentUser, saveGradesBatch, pushToast } = useSchool();
+  const { db, currentUser, subjectNames, saveGradesBatch, pushToast } = useSchool();
   const [mode, setMode] = useState<'excel' | 'manual' | 'ledger'>('excel');
 
   const allowWrite = canWrite(currentUser, 'grades');
@@ -43,10 +42,11 @@ export const GradesUploaderView: React.FC = () => {
     if (currentUser?.role === 'teacher' && currentUser.assignedSubjects?.length) {
       return currentUser.assignedSubjects;
     }
-    return [...SCHOOL_SUBJECTS];
-  }, [currentUser]);
+    return subjectNames;
+  }, [currentUser, subjectNames]);
 
   const [subject, setSubject] = useState(allowedSubjects[0] ?? 'الرياضيات');
+  const activeSubject = allowedSubjects.includes(subject) ? subject : allowedSubjects[0] ?? 'الرياضيات';
   const [term, setTerm] = useState<'الفصل الأول' | 'الفصل الثاني'>('الفصل الأول');
   const [gradeType, setGradeType] = useState<GradeType>('exam');
   const [maxScore, setMaxScore] = useState(50);
@@ -151,7 +151,7 @@ export const GradesUploaderView: React.FC = () => {
         studentId: r.matchedStudent!.id,
         studentName: r.matchedStudent!.fullName,
         className: r.matchedStudent!.className,
-        subject,
+        subject: activeSubject,
         term,
         type: gradeType,
         score: r.score,
@@ -177,7 +177,7 @@ export const GradesUploaderView: React.FC = () => {
         studentId: stu.id,
         studentName: stu.fullName,
         className: stu.className,
-        subject,
+        subject: activeSubject,
         term,
         type: gradeType,
         score: Math.min(maxScore, Math.max(0, numScore)),
@@ -253,7 +253,7 @@ export const GradesUploaderView: React.FC = () => {
             <label htmlFor="gr-subject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">المادة الدراسية</label>
             <select
               id="gr-subject"
-              value={subject}
+              value={activeSubject}
               onChange={(e) => setSubject(e.target.value)}
               className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
             >

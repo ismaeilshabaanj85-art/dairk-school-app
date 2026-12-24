@@ -24,14 +24,13 @@ import {
 } from '../types/school';
 import { buildDefaultPermissions } from '../utils/permissions';
 import { hashPasswordWithSalt } from '../utils/security';
-import { SCHOOL_CLASSES, SCHOOL_SUBJECTS } from '../data/seedData';
 import { getTodayIso } from '../utils/arabicMatch';
 import { Avatar } from './common/Avatar';
 
 const GROUPS = Array.from(new Set(MODULE_LIST.map((m) => m.group)));
 
 export const UsersPermissionsView: React.FC = () => {
-  const { db, currentUser, upsertUser, deleteUser, pushToast } = useSchool();
+  const { db, currentUser, classNames, subjectNames, upsertUser, deleteUser, pushToast } = useSchool();
   const users = useMemo(() => Object.values(db.users), [db.users]);
   const students = useMemo(() => Object.values(db.students), [db.students]);
 
@@ -97,8 +96,8 @@ export const UsersPermissionsView: React.FC = () => {
       title: ROLE_LABELS[role],
       phone: '',
       active: true,
-      assignedClasses: role === 'teacher' ? [SCHOOL_CLASSES[0]] : [],
-      assignedSubjects: role === 'teacher' ? [SCHOOL_SUBJECTS[0]] : [],
+      assignedClasses: role === 'teacher' ? (classNames[0] ? [classNames[0]] : []) : [],
+      assignedSubjects: role === 'teacher' ? (subjectNames[0] ? [subjectNames[0]] : []) : [],
       studentId: role === 'student' ? students[0]?.id ?? '' : '',
       permissions: buildDefaultPermissions(role),
     });
@@ -333,14 +332,14 @@ export const UsersPermissionsView: React.FC = () => {
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
               <p className="text-xs font-bold text-slate-900 dark:text-white">نطاق العزل للمدرّس</p>
               <div className="flex flex-wrap gap-2">
-                {SCHOOL_CLASSES.map((cls) => (
+                {classNames.map((cls) => (
                   <button key={cls} type="button" onClick={() => toggleClass(cls)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${form.assignedClasses.includes(cls) ? 'border-blue-600 bg-blue-700 text-white' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
                     {cls}
                   </button>
                 ))}
               </div>
               <div className="flex flex-wrap gap-2">
-                {SCHOOL_SUBJECTS.map((sub) => (
+                {subjectNames.map((sub) => (
                   <button key={sub} type="button" onClick={() => toggleSubject(sub)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${form.assignedSubjects.includes(sub) ? 'border-emerald-600 bg-emerald-700 text-white' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
                     {sub}
                   </button>

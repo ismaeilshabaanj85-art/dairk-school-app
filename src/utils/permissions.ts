@@ -21,6 +21,7 @@ export function buildDefaultPermissions(role: UserRole): ModulePermissions {
   if (role === 'principal') {
     return {
       dashboard: 'enabled',
+      classes_teachers: 'enabled',
       students_qr: 'enabled',
       gate_scanner: 'enabled',
       grades: 'enabled',
@@ -41,6 +42,7 @@ export function buildDefaultPermissions(role: UserRole): ModulePermissions {
   if (role === 'supervisor') {
     return {
       dashboard: 'enabled',
+      classes_teachers: 'readonly',
       students_qr: 'enabled',
       gate_scanner: 'enabled',
       grades: 'enabled',
@@ -61,6 +63,7 @@ export function buildDefaultPermissions(role: UserRole): ModulePermissions {
   if (role === 'teacher') {
     return {
       dashboard: 'enabled',
+      classes_teachers: 'locked',
       students_qr: 'readonly',
       gate_scanner: 'locked',
       grades: 'enabled',
@@ -81,6 +84,7 @@ export function buildDefaultPermissions(role: UserRole): ModulePermissions {
   // student / parent strictly isolated
   return {
     dashboard: 'enabled',
+    classes_teachers: 'locked',
     students_qr: 'readonly',
     gate_scanner: 'locked',
     grades: 'readonly',

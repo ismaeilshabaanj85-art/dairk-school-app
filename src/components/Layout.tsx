@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   CalendarClock,
   FileText,
+  Building2,
   CalendarDays,
   BookOpenCheck,
   Library,
@@ -67,6 +68,7 @@ const NAV_SECTIONS: NavSection[] = [
     id: 'academics',
     title: 'الشؤون الأكاديمية والعلامات',
     items: [
+      { key: 'classes_teachers', label: 'الصفوف والشعب والكادر', shortLabel: 'الصفوف', icon: <Building2 className="w-[18px] h-[18px]" /> },
       { key: 'grades', label: 'رصد ورفع العلامات', shortLabel: 'العلامات', icon: <FileSpreadsheet className="w-[18px] h-[18px]" /> },
       { key: 'exam_schedule', label: 'برنامج المذاكرات والامتحانات', shortLabel: 'الامتحانات', icon: <CalendarClock className="w-[18px] h-[18px]" /> },
       { key: 'report_card', label: 'الجلاء المدرسي الرسمي', shortLabel: 'الجلاء', icon: <FileText className="w-[18px] h-[18px]" /> },

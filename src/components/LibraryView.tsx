@@ -3,15 +3,14 @@ import { BookOpen, FileText, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { StudyMaterial } from '../types/school';
 import { canWrite, filterMaterialsForUser } from '../utils/permissions';
-import { SCHOOL_CLASSES, SCHOOL_SUBJECTS } from '../data/seedData';
 import { sanitizeUrl } from '../utils/security';
 
 export const LibraryView: React.FC = () => {
-  const { db, currentUser, addStudyMaterial, deleteStudyMaterial, pushToast } = useSchool();
+  const { db, currentUser, classNames, getSubjectsForClass, addStudyMaterial, deleteStudyMaterial, pushToast } = useSchool();
   const [filterKind, setFilterKind] = useState<'ALL' | StudyMaterial['kind']>('ALL');
   const [title, setTitle] = useState('');
-  const [className, setClassName] = useState<string>(SCHOOL_CLASSES[0]);
-  const [subject, setSubject] = useState<string>(SCHOOL_SUBJECTS[0]);
+  const [className, setClassName] = useState<string>(classNames[0] ?? '');
+  const [subject, setSubject] = useState<string>('');
   const [kind, setKind] = useState<StudyMaterial['kind']>('ملخص');
   const [url, setUrl] = useState('');
 
@@ -20,10 +19,13 @@ export const LibraryView: React.FC = () => {
 
   const classOptions = currentUser.assignedClasses?.length
     ? currentUser.assignedClasses
-    : [...SCHOOL_CLASSES];
+    : classNames;
+  const activeClassName = classOptions.includes(className) ? className : classOptions[0] ?? '';
+  const classSubjectOptions = getSubjectsForClass(activeClassName);
   const subjectOptions = currentUser.assignedSubjects?.length
     ? currentUser.assignedSubjects
-    : [...SCHOOL_SUBJECTS];
+    : classSubjectOptions;
+  const activeSubject = subjectOptions.includes(subject) ? subject : subjectOptions[0] ?? '';
 
   const allMaterials = useMemo(
     () => filterMaterialsForUser(currentUser, Object.values(db.studyMaterials ?? {}), Object.values(db.students)),
@@ -45,8 +47,8 @@ export const LibraryView: React.FC = () => {
       return;
     }
     await addStudyMaterial({
-      className: classOptions.includes(className) ? className : classOptions[0],
-      subject: subjectOptions.includes(subject) ? subject : subjectOptions[0],
+      className: activeClassName,
+      subject: activeSubject,
       title: title.trim(),
       kind,
       url: safeLink,
@@ -91,13 +93,23 @@ export const LibraryView: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="lib-class" className="block text-xs font-bold mb-1">الصف</label>
-              <select id="lib-class" value={className} onChange={(e) => setClassName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+              <select
+                id="lib-class"
+                value={activeClassName}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setClassName(next);
+                  const nextSubs = currentUser.assignedSubjects?.length ? currentUser.assignedSubjects : getSubjectsForClass(next);
+                  if (nextSubs.length && !nextSubs.includes(subject)) setSubject(nextSubs[0]);
+                }}
+                className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              >
                 {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="lib-sub" className="block text-xs font-bold mb-1">المادة</label>
-              <select id="lib-sub" value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+              <select id="lib-sub" value={activeSubject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
                 {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>

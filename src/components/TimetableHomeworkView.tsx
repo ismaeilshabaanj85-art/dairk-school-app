@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { CalendarDays, Plus, Trash2, BookOpenCheck, ExternalLink } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { canWrite, filterHomeworkForUser, filterTimetableForUser } from '../utils/permissions';
-import { SCHOOL_CLASSES, SCHOOL_SUBJECTS } from '../data/seedData';
 import { TimetableSlot } from '../types/school';
 import { getTodayIso } from '../utils/arabicMatch';
 import { sanitizeUrl } from '../utils/security';
@@ -10,11 +9,11 @@ import { sanitizeUrl } from '../utils/security';
 const DAYS: Array<TimetableSlot['day']> = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 
 export const TimetableView: React.FC = () => {
-  const { db, currentUser, addTimetableSlot, deleteTimetableSlot, pushToast } = useSchool();
-  const [selectedClass, setSelectedClass] = useState<string>(SCHOOL_CLASSES[0]);
+  const { db, currentUser, classNames, getSubjectsForClass, addTimetableSlot, deleteTimetableSlot, pushToast } = useSchool();
+  const [selectedClass, setSelectedClass] = useState<string>(classNames[0] ?? '');
   const [day, setDay] = useState<TimetableSlot['day']>('الأحد');
   const [period, setPeriod] = useState(1);
-  const [subject, setSubject] = useState<string>(SCHOOL_SUBJECTS[0]);
+  const [subject, setSubject] = useState<string>('');
   const [room, setRoom] = useState('قاعة 101');
   const [showAdd, setShowAdd] = useState(false);
 
@@ -34,10 +33,12 @@ export const TimetableView: React.FC = () => {
     if (currentUser.role === 'teacher' && currentUser.assignedClasses?.length) {
       return currentUser.assignedClasses;
     }
-    return [...SCHOOL_CLASSES];
-  }, [currentUser, db.students]);
+    return classNames;
+  }, [currentUser, db.students, classNames]);
 
-  const activeClass = classOptions.includes(selectedClass) ? selectedClass : classOptions[0] ?? SCHOOL_CLASSES[0];
+  const activeClass = classOptions.includes(selectedClass) ? selectedClass : classOptions[0] ?? classNames[0] ?? '';
+  const timetableSubjectOptions = getSubjectsForClass(activeClass);
+  const activeSubject = timetableSubjectOptions.includes(subject) ? subject : timetableSubjectOptions[0] ?? '';
   const filteredSlots = slots.filter((s) => s.className === activeClass);
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -51,7 +52,7 @@ export const TimetableView: React.FC = () => {
       day,
       period,
       timeRange: period === 1 ? '08:00 - 08:45' : period === 2 ? '08:55 - 09:40' : period === 3 ? '10:00 - 10:45' : '11:00 - 11:45',
-      subject,
+      subject: activeSubject,
       teacherName: currentUser.fullName,
       room: room.trim(),
     });
@@ -112,8 +113,8 @@ export const TimetableView: React.FC = () => {
           </div>
           <div>
             <label htmlFor="tt-sub" className="block text-xs font-semibold mb-1">المادة</label>
-            <select id="tt-sub" value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
-              {SCHOOL_SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
+            <select id="tt-sub" value={activeSubject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+              {timetableSubjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
           <div>
@@ -175,11 +176,11 @@ export const TimetableView: React.FC = () => {
 };
 
 export const HomeworkView: React.FC = () => {
-  const { db, currentUser, addHomework, deleteHomework, setActiveModule, pushToast } = useSchool();
+  const { db, currentUser, classNames, getSubjectsForClass, addHomework, deleteHomework, setActiveModule, pushToast } = useSchool();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [className, setClassName] = useState<string>(SCHOOL_CLASSES[0]);
-  const [subject, setSubject] = useState<string>(SCHOOL_SUBJECTS[0]);
+  const [className, setClassName] = useState<string>(classNames[0] ?? '');
+  const [subject, setSubject] = useState<string>('');
   const [dueDate, setDueDate] = useState(getTodayIso());
   const [attachmentLabel, setAttachmentLabel] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
@@ -189,10 +190,13 @@ export const HomeworkView: React.FC = () => {
 
   const classOptions = currentUser.assignedClasses?.length
     ? currentUser.assignedClasses
-    : [...SCHOOL_CLASSES];
+    : classNames;
+  const activeClassName = classOptions.includes(className) ? className : classOptions[0] ?? '';
+  const classSubjects = getSubjectsForClass(activeClassName);
   const subjectOptions = currentUser.assignedSubjects?.length
     ? currentUser.assignedSubjects
-    : [...SCHOOL_SUBJECTS];
+    : classSubjects;
+  const activeSubject = subjectOptions.includes(subject) ? subject : subjectOptions[0] ?? '';
 
   const items = useMemo(
     () => filterHomeworkForUser(currentUser, Object.values(db.homework), Object.values(db.students)),
@@ -211,8 +215,8 @@ export const HomeworkView: React.FC = () => {
       return;
     }
     await addHomework({
-      className: classOptions.includes(className) ? className : classOptions[0],
-      subject: subjectOptions.includes(subject) ? subject : subjectOptions[0],
+      className: activeClassName,
+      subject: activeSubject,
       title: title.trim(),
       description: description.trim(),
       dueDate,
@@ -253,13 +257,23 @@ export const HomeworkView: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="hw-class" className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">الصف</label>
-              <select id="hw-class" value={className} onChange={(e) => setClassName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+              <select
+                id="hw-class"
+                value={activeClassName}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setClassName(next);
+                  const nextSubs = currentUser.assignedSubjects?.length ? currentUser.assignedSubjects : getSubjectsForClass(next);
+                  if (nextSubs.length && !nextSubs.includes(subject)) setSubject(nextSubs[0]);
+                }}
+                className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              >
                 {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="hw-sub" className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">المادة</label>
-              <select id="hw-sub" value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+              <select id="hw-sub" value={activeSubject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
                 {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>

@@ -14,21 +14,20 @@ import {
 import { useSchool } from '../context/SchoolContext';
 import { ExamKind, ExamScheduleItem } from '../types/school';
 import { canWrite, filterExamSchedulesForUser } from '../utils/permissions';
-import { SCHOOL_CLASSES, SCHOOL_SUBJECTS } from '../data/seedData';
 import { getTodayIso } from '../utils/arabicMatch';
 
 const ARABIC_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'السبت'] as const;
 const EXAM_KINDS: ExamKind[] = ['مذاكرة', 'امتحان فصلي', 'شفهي'];
 
 export const ExamScheduleView: React.FC = () => {
-  const { db, currentUser, upsertExamSchedule, deleteExamSchedule, pushToast } = useSchool();
+  const { db, currentUser, classNames, getSectionsForClass, getSubjectsForClass, upsertExamSchedule, deleteExamSchedule, pushToast } = useSchool();
   const [selectedClass, setSelectedClass] = useState<string>('ALL');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  const [className, setClassName] = useState<string>(SCHOOL_CLASSES[0]);
-  const [section, setSection] = useState('أ');
-  const [subject, setSubject] = useState<string>(SCHOOL_SUBJECTS[0]);
+  const [className, setClassName] = useState<string>(classNames[0] ?? '');
+  const [section, setSection] = useState<string>(getSectionsForClass(classNames[0] ?? '')[0] ?? 'أ');
+  const [subject, setSubject] = useState<string>('');
   const [kind, setKind] = useState<ExamKind>('مذاكرة');
   const [date, setDate] = useState(getTodayIso());
   const [day, setDay] = useState<string>('الإثنين');
@@ -47,8 +46,15 @@ export const ExamScheduleView: React.FC = () => {
     if (currentUser.role === 'teacher' && currentUser.assignedClasses?.length) {
       return currentUser.assignedClasses;
     }
-    return [...SCHOOL_CLASSES];
-  }, [currentUser, db.students]);
+    return classNames;
+  }, [currentUser, db.students, classNames]);
+
+  const activeClassName = classOptions.includes(className) ? className : classOptions[0] ?? '';
+  const sectionOptions = getSectionsForClass(activeClassName);
+  const activeSection = sectionOptions.includes(section) ? section : sectionOptions[0] ?? 'أ';
+  const classSubjectOptions = getSubjectsForClass(activeClassName);
+  const subjectOptions = currentUser.assignedSubjects?.length ? currentUser.assignedSubjects : classSubjectOptions;
+  const activeSubject = subjectOptions.includes(subject) ? subject : subjectOptions[0] ?? '';
 
   const visibleExams = useMemo(
     () =>
@@ -65,9 +71,12 @@ export const ExamScheduleView: React.FC = () => {
 
   const resetForm = () => {
     setEditingId(null);
-    setClassName(classOptions[0] ?? SCHOOL_CLASSES[0]);
-    setSection('أ');
-    setSubject(currentUser.assignedSubjects?.[0] ?? SCHOOL_SUBJECTS[0]);
+    const nextClass = classOptions[0] ?? classNames[0] ?? '';
+    const nextSecs = getSectionsForClass(nextClass);
+    const nextSubs = currentUser.assignedSubjects?.length ? currentUser.assignedSubjects : getSubjectsForClass(nextClass);
+    setClassName(nextClass);
+    setSection(nextSecs[0] ?? 'أ');
+    setSubject(nextSubs[0] ?? '');
     setKind('مذاكرة');
     setDate(getTodayIso());
     setDay('الإثنين');
@@ -98,9 +107,9 @@ export const ExamScheduleView: React.FC = () => {
     }
     await upsertExamSchedule({
       id: editingId ?? undefined,
-      className: classOptions.includes(className) ? className : classOptions[0],
-      section: section.trim() || 'أ',
-      subject,
+      className: activeClassName,
+      section: activeSection,
+      subject: activeSubject,
       kind,
       date,
       day,
@@ -190,18 +199,32 @@ export const ExamScheduleView: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label htmlFor="ex-class" className="block text-xs font-bold mb-1">الصف</label>
-              <select id="ex-class" value={className} onChange={(e) => setClassName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+              <select
+                id="ex-class"
+                value={activeClassName}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setClassName(next);
+                  const nextSecs = getSectionsForClass(next);
+                  if (nextSecs.length && !nextSecs.includes(section)) setSection(nextSecs[0]);
+                  const nextSubs = currentUser.assignedSubjects?.length ? currentUser.assignedSubjects : getSubjectsForClass(next);
+                  if (nextSubs.length && !nextSubs.includes(subject)) setSubject(nextSubs[0]);
+                }}
+                className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              >
                 {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="ex-sec" className="block text-xs font-bold mb-1">الشعبة</label>
-              <input id="ex-sec" type="text" value={section} onChange={(e) => setSection(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              <select id="ex-sec" value={activeSection} onChange={(e) => setSection(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+                {sectionOptions.map((sec) => <option key={sec} value={sec}>{sec}</option>)}
+              </select>
             </div>
             <div>
               <label htmlFor="ex-sub" className="block text-xs font-bold mb-1">المادة</label>
-              <select id="ex-sub" value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
-                {(currentUser.assignedSubjects?.length ? currentUser.assignedSubjects : SCHOOL_SUBJECTS).map((s) => (
+              <select id="ex-sub" value={activeSubject} onChange={(e) => setSubject(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+                {subjectOptions.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>

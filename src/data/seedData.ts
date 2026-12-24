@@ -630,6 +630,76 @@ export function createSeedDatabase(): SchoolDatabase {
     },
   };
 
+  const classes: SchoolDatabase['classes'] = {
+    'cls-9': {
+      id: 'cls-9',
+      name: 'التاسع الأساسي',
+      sections: ['أ', 'ب'],
+      capacity: 30,
+      room: 'جناح الطابق الأول — 101',
+      subjects: ['الرياضيات', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنكليزية', 'العلوم العامة'],
+      createdAt: '2026-09-01',
+    },
+    'cls-10': {
+      id: 'cls-10',
+      name: 'العاشر الثانوي',
+      sections: ['أ', 'ب'],
+      capacity: 28,
+      room: 'جناح الطابق الثاني — 202',
+      subjects: ['الرياضيات', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنكليزية'],
+      createdAt: '2026-09-01',
+    },
+    'cls-12': {
+      id: 'cls-12',
+      name: 'البكالوريا العلمي',
+      sections: ['أ'],
+      capacity: 25,
+      room: 'جناح الطابق الثالث — 301',
+      subjects: ['الرياضيات', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنكليزية', 'العلوم العامة'],
+      createdAt: '2026-09-01',
+    },
+  };
+
+  const teachers: SchoolDatabase['teachers'] = {
+    'tch-1': {
+      id: 'tch-1',
+      fullName: 'أ. سامر يوسف العلي',
+      specialty: 'الرياضيات والفيزياء',
+      phone: '0944003300',
+      salary: 320,
+      salaryCurrency: 'USD',
+      assignedClasses: ['التاسع الأساسي', 'البكالوريا العلمي'],
+      assignedSections: ['أ'],
+      assignedSubjects: ['الرياضيات', 'الفيزياء'],
+      linkedUserId: 'u-teacher-1',
+      createdAt: '2026-09-01',
+    },
+    'tch-2': {
+      id: 'tch-2',
+      fullName: 'أ. ريم عبد الله حسين',
+      specialty: 'اللغة العربية والإنكليزية',
+      phone: '0944778899',
+      salary: 2800000,
+      salaryCurrency: 'SYP',
+      assignedClasses: ['التاسع الأساسي', 'العاشر الثانوي'],
+      assignedSections: ['أ', 'ب'],
+      assignedSubjects: ['اللغة العربية', 'اللغة الإنكليزية'],
+      createdAt: '2026-09-01',
+    },
+    'tch-3': {
+      id: 'tch-3',
+      fullName: 'أ. منال كريم الخالد',
+      specialty: 'الكيمياء والعلوم العامة',
+      phone: '0933224466',
+      salary: 290,
+      salaryCurrency: 'USD',
+      assignedClasses: ['التاسع الأساسي', 'البكالوريا العلمي'],
+      assignedSections: ['أ'],
+      assignedSubjects: ['الكيمياء', 'العلوم العامة'],
+      createdAt: '2026-09-01',
+    },
+  };
+
   return {
     meta: {
       schoolName: 'مدرسة ديرك الخاصة',
@@ -639,6 +709,8 @@ export function createSeedDatabase(): SchoolDatabase {
       gateLateTime: '08:05',
       principalName: 'إدارة مدرسة ديرك الخاصة',
     },
+    classes,
+    teachers,
     users,
     students,
     attendance,

@@ -1,4 +1,4 @@
-name: Build Dairak School Android APK
+name: Build Signed Official Dairak School APK
 
 on:
   push:
@@ -58,15 +58,21 @@ jobs:
           rm -rf android
           npx cap add android
 
-          # Replace all default Android launcher icons with official DAIRAK SCHOOL logo
+          # Copy official DAIRAK SCHOOL logo over all Android launcher icons
+          LOGO_SRC=""
           if [ -f "public/logo.png" ]; then
+            LOGO_SRC="public/logo.png"
+          elif [ -f "logo.png" ]; then
+            LOGO_SRC="logo.png"
+          fi
+          if [ -n "$LOGO_SRC" ]; then
             find android/app/src/main/res -type f -name "ic_launcher*.webp" -delete
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for dir in android/app/src/main/res/mipmap-*; do
               if [ -d "$dir" ]; then
-                cp public/logo.png "$dir/ic_launcher.png"
-                cp public/logo.png "$dir/ic_launcher_round.png"
-                cp public/logo.png "$dir/ic_launcher_foreground.png"
+                cp "$LOGO_SRC" "$dir/ic_launcher.png"
+                cp "$LOGO_SRC" "$dir/ic_launcher_round.png"
+                cp "$LOGO_SRC" "$dir/ic_launcher_foreground.png"
               fi
             done
           fi
@@ -74,14 +80,53 @@ jobs:
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />|' "$MANIFEST"
 
-      - name: Compile Android APK
+      - name: Build, Align & Sign Official Release APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS || 'dairakschool2026' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'dairak-release' }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload Dairak School APK
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$UNSIGNED_APK" ]; then
+            UNSIGNED_APK="app/build/outputs/apk/release/app-release.apk"
+          fi
+
+          # Locate latest Android SDK build-tools for zipalign and apksigner
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+
+          KEYSTORE_PATH="$RUNNER_TEMP/dairak-release.jks"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$KEYSTORE_PASS" \
+            -keypass "$KEYSTORE_PASS" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=DAIRAK SCHOOL, OU=IT, O=Dairak Private School, L=Derik, ST=Al-Hasakah, C=SY"
+
+          "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$RUNNER_TEMP/aligned.apk"
+
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-pass "pass:$KEYSTORE_PASS" \
+            --key-pass "pass:$KEYSTORE_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --out "../Dairak-School-Official.apk" \
+            "$RUNNER_TEMP/aligned.apk"
+
+          "$APKSIGNER" verify --verbose "../Dairak-School-Official.apk"
+          ls -lh "../Dairak-School-Official.apk"
+
+      - name: Upload Dairak-School-Official-APK
         uses: actions/upload-artifact@v4
         with:
-          name: Derik-Private-School-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Dairak-School-Official-APK
+          path: Dairak-School-Official.apk

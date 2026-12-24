@@ -21,6 +21,7 @@ import { BusRoutesView } from './components/BusRoutesView';
 import { MessagesView } from './components/MessagesView';
 import { AccountingView } from './components/AccountingView';
 import { NotificationsView } from './components/NotificationsView';
+import { ClassesTeachersView } from './components/ClassesTeachersView';
 import { ToastContainer } from './components/common/ToastContainer';
 
 const SchoolRouter: React.FC = () => {
@@ -39,6 +40,9 @@ const SchoolRouter: React.FC = () => {
   switch (activeModule) {
     case 'dashboard':
       view = <DashboardView />;
+      break;
+    case 'classes_teachers':
+      view = <ClassesTeachersView />;
       break;
     case 'users':
       view = <UsersPermissionsView />;

@@ -3,7 +3,6 @@ import { Printer, UserPlus, Search, QrCode, X } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { StudentRecord } from '../types/school';
 import { canWrite, filterStudentsForUser } from '../utils/permissions';
-import { SCHOOL_CLASSES } from '../data/seedData';
 import { QrCodeCanvas } from './common/QrCodeCanvas';
 import { Avatar } from './common/Avatar';
 
@@ -54,7 +53,7 @@ const VipStudentIdCard: React.FC<{ student: StudentRecord; schoolName: string }>
 );
 
 export const StudentsQrView: React.FC = () => {
-  const { db, currentUser, upsertStudent, pushToast } = useSchool();
+  const { db, currentUser, classNames, getSectionsForClass, upsertStudent, pushToast } = useSchool();
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('all');
   const [printMode, setPrintMode] = useState<'none' | 'single' | 'bulk'>('none');
@@ -64,8 +63,8 @@ export const StudentsQrView: React.FC = () => {
   const [newStu, setNewStu] = useState({
     fullName: '',
     code: '',
-    className: SCHOOL_CLASSES[0] as string,
-    section: 'أ',
+    className: classNames[0] ?? '',
+    section: getSectionsForClass(classNames[0] ?? '')[0] ?? 'أ',
     gender: 'male' as 'male' | 'female',
     parentName: '',
     parentPhone: '',
@@ -76,6 +75,10 @@ export const StudentsQrView: React.FC = () => {
   if (!currentUser) return null;
 
   const allowWrite = canWrite(currentUser, 'students_qr');
+  const activeNewClass = classNames.includes(newStu.className) ? newStu.className : classNames[0] ?? '';
+  const availableSections = getSectionsForClass(activeNewClass);
+  const activeNewSection = availableSections.includes(newStu.section) ? newStu.section : availableSections[0] ?? 'أ';
+
   const visibleStudents = useMemo(
     () => filterStudentsForUser(currentUser, Object.values(db.students)),
     [currentUser, db.students]
@@ -100,8 +103,8 @@ export const StudentsQrView: React.FC = () => {
       id,
       code: newStu.code.trim(),
       fullName: newStu.fullName.trim(),
-      className: newStu.className,
-      section: newStu.section.trim() || 'أ',
+      className: activeNewClass,
+      section: activeNewSection,
       gender: newStu.gender,
       parentName: newStu.parentName.trim() || 'ولي الأمر',
       parentPhone: newStu.parentPhone.trim() || '0944000000',
@@ -114,8 +117,8 @@ export const StudentsQrView: React.FC = () => {
     setNewStu({
       fullName: '',
       code: '',
-      className: SCHOOL_CLASSES[0],
-      section: 'أ',
+      className: classNames[0] ?? '',
+      section: getSectionsForClass(classNames[0] ?? '')[0] ?? 'أ',
       gender: 'male',
       parentName: '',
       parentPhone: '',
@@ -218,24 +221,31 @@ export const StudentsQrView: React.FC = () => {
               <label htmlFor="stu-class" className="block text-xs font-semibold mb-1">الصف الدراسي</label>
               <select
                 id="stu-class"
-                value={newStu.className}
-                onChange={(e) => setNewStu({ ...newStu, className: e.target.value })}
+                value={activeNewClass}
+                onChange={(e) => {
+                  const nextClass = e.target.value;
+                  const secs = getSectionsForClass(nextClass);
+                  setNewStu({ ...newStu, className: nextClass, section: secs[0] ?? 'أ' });
+                }}
                 className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
               >
-                {SCHOOL_CLASSES.map((c) => (
+                {classNames.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="stu-section" className="block text-xs font-semibold mb-1">الشعبة</label>
-              <input
+              <select
                 id="stu-section"
-                type="text"
-                value={newStu.section}
+                value={activeNewSection}
                 onChange={(e) => setNewStu({ ...newStu, section: e.target.value })}
                 className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-              />
+              >
+                {availableSections.map((sec) => (
+                  <option key={sec} value={sec}>{sec}</option>
+                ))}
+              </select>
             </div>
             <div>
               <label htmlFor="stu-parent" className="block text-xs font-semibold mb-1">اسم ولي الأمر</label>
@@ -301,7 +311,7 @@ export const StudentsQrView: React.FC = () => {
             className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm"
           >
             <option value="all">جميع الصفوف</option>
-            {SCHOOL_CLASSES.map((c) => (
+            {classNames.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
