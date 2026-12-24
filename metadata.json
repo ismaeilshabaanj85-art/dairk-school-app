@@ -1,0 +1,6 @@
+{
+  "name": "مدرسة ديرك الخاصة",
+  "description": "منصة إدارة مدرسة ديرك الخاصة — نظام مدرسي متكامل ببطاقات QR الذكية، ماسح الحضور، رصد العلامات، الجلاء الرسمي، والمحاسبة بعملتين. برمجة إسماعيل زكريا شعبان.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
