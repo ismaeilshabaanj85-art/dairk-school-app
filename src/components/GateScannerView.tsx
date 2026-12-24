@@ -51,6 +51,11 @@ export const GateScannerView: React.FC = () => {
       .sort((a, b) => b.timestamp - a.timestamp);
   }, [db.attendance, today]);
 
+  const notCheckedInStudents = useMemo(() => {
+    const presentIds = new Set(todayLogs.map((l) => l.studentId));
+    return students.filter((s) => !presentIds.has(s.id));
+  }, [students, todayLogs]);
+
   const handleResolveCode = useCallback(
     async (raw: string, method: 'qr' | 'manual') => {
       if (!currentUser || !allowWrite) return;
@@ -379,6 +384,51 @@ export const GateScannerView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* 1-Tap Parent WhatsApp Absence Alert Template for Unchecked Students */}
+      {notCheckedInStudents.length > 0 && (
+        <div className="exec-card rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-white dark:bg-slate-900 p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-rose-600" />
+                <span>قالب تنبيه الغياب السريع عبر واتساب ({notCheckedInStudents.length})</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                طلاب لم يُسجَّل حضورهم اليوم — اضغط لإرسال رسالة غياب جاهزة باسم الطالب ومدرسة ديرك الخاصة.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {notCheckedInStudents.slice(0, 9).map((student) => (
+              <div
+                key={student.id}
+                className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{student.fullName}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{student.className} · شعبة {student.section}</p>
+                </div>
+                <a
+                  href={buildWhatsAppAlertUrl({
+                    parentPhone: student.parentPhone,
+                    studentName: student.fullName,
+                    status: 'absent',
+                    time: getNowTime(),
+                    date: today,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>إشعار غياب</span>
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

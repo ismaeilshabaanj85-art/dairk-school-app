@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Users,
   ScanLine,
@@ -14,6 +14,7 @@ import {
   Trophy,
   Activity,
   CalendarClock,
+  Medal,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { ROLE_LABELS } from '../types/school';
@@ -26,11 +27,15 @@ import {
   filterPaymentsForUser,
   filterStudentsForUser,
 } from '../utils/permissions';
-import { formatCurrency, getTodayIso } from '../utils/arabicMatch';
+import { computeTopStudentsByClass, formatCurrency, getTodayIso } from '../utils/arabicMatch';
 import { QrCodeCanvas } from './common/QrCodeCanvas';
+import { CertificateData, ExcellenceCertificateModal } from './common/ExcellenceCertificateModal';
 
 export const DashboardView: React.FC = () => {
-  const { db, currentUser, setActiveModule } = useSchool();
+  const { db, currentUser, classNames, getSectionsForClass, setActiveModule } = useSchool();
+  const [honorClass, setHonorClass] = useState<string>('ALL');
+  const [honorSection, setHonorSection] = useState<string>('ALL');
+  const [certificate, setCertificate] = useState<CertificateData | null>(null);
   if (!currentUser) return null;
 
   const today = getTodayIso();
@@ -97,23 +102,18 @@ export const DashboardView: React.FC = () => {
       .sort((a, b) => b.avg - a.avg);
   }, [visibleGrades]);
 
-  // Honor Roll Leaderboard (لوحة الشرف)
-  const leaderboard = useMemo(() => {
-    const stuGrades = new Map<string, { sum: number; count: number }>();
-    for (const g of visibleGrades) {
-      const pct = g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0;
-      const prev = stuGrades.get(g.studentId) ?? { sum: 0, count: 0 };
-      stuGrades.set(g.studentId, { sum: prev.sum + pct, count: prev.count + 1 });
-    }
-    return visibleStudents
-      .map((student) => {
-        const stats = stuGrades.get(student.id);
-        const avg = stats && stats.count > 0 ? Math.round((stats.sum / stats.count) * 10) / 10 : 0;
-        return { student, avg, gradesCount: stats?.count ?? 0 };
-      })
-      .sort((a, b) => b.avg - a.avg || b.student.excellencePoints - a.student.excellencePoints)
-      .slice(0, 5);
-  }, [visibleStudents, visibleGrades]);
+  // Honor Roll Leaderboard (لوحة الشرف — أوائل كل صف وشعبة)
+  const honorSectionOptions = useMemo(
+    () => (honorClass === 'ALL' ? [] : getSectionsForClass(honorClass)),
+    [honorClass, getSectionsForClass]
+  );
+  const effectiveHonorSection =
+    honorClass === 'ALL' || !honorSectionOptions.includes(honorSection) ? 'ALL' : honorSection;
+
+  const leaderboard = useMemo(
+    () => computeTopStudentsByClass(visibleStudents, visibleGrades, honorClass, effectiveHonorSection, 3),
+    [visibleStudents, visibleGrades, honorClass, effectiveHonorSection]
+  );
 
   // Live Activity Feed merging attendance, grades, exams, announcements
   const activityFeed = useMemo(() => {
@@ -394,54 +394,114 @@ export const DashboardView: React.FC = () => {
       {/* Honor Roll Leaderboard (لوحة الشرف) & Live Activity Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-500" />
-              <span>لوحة الشرف — أوائل الطلاب</span>
+              <span>لوحة الشرف وشهادات التقدير (أوائل 3)</span>
             </h2>
-            {canAccess(currentUser, 'report_card') && (
-              <button
-                type="button"
-                onClick={() => setActiveModule('report_card')}
-                className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="تصفية لوحة الشرف حسب الصف"
+                value={honorClass}
+                onChange={(e) => {
+                  setHonorClass(e.target.value);
+                  setHonorSection('ALL');
+                }}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
               >
-                <span>الجلاء الرسمي</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </button>
-            )}
+                <option value="ALL">كل الصفوف</option>
+                {classNames.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              {honorClass !== 'ALL' && honorSectionOptions.length > 0 && (
+                <select
+                  aria-label="تصفية لوحة الشرف حسب الشعبة"
+                  value={effectiveHonorSection}
+                  onChange={(e) => setHonorSection(e.target.value)}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
+                >
+                  <option value="ALL">كل الشعب</option>
+                  {honorSectionOptions.map((sec) => (
+                    <option key={sec} value={sec}>شعبة {sec}</option>
+                  ))}
+                </select>
+              )}
+              {canAccess(currentUser, 'report_card') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('report_card')}
+                  className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <span>الجلاء</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {leaderboard.map((entry, idx) => (
-              <div key={entry.student.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`w-7 h-7 rounded-lg font-mono font-black text-xs flex items-center justify-center shrink-0 ${
-                      idx === 0
-                        ? 'bg-amber-400 text-slate-950'
-                        : idx === 1
-                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
-                          : idx === 2
-                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                    }`}
-                  >
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{entry.student.fullName}</p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {entry.student.className} · نقاط التميز: {entry.student.excellencePoints}
-                    </p>
+            {leaderboard.length === 0 ? (
+              <p className="p-6 text-center text-xs text-slate-500">لا يوجد طلاب ضمن هذا الصف/الشعبة حالياً.</p>
+            ) : (
+              leaderboard.map((entry) => (
+                <div key={entry.student.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-8 h-8 rounded-xl font-mono font-black text-xs flex items-center justify-center shrink-0 border ${
+                        entry.rank === 1
+                          ? 'bg-amber-400 text-slate-950 border-amber-500'
+                          : entry.rank === 2
+                            ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-300 dark:border-slate-600'
+                            : 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 border-orange-300 dark:border-orange-800'
+                      }`}
+                      title={entry.rank === 1 ? 'ذهبية' : entry.rank === 2 ? 'فضية' : 'برونزية'}
+                    >
+                      <Medal className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                        {entry.student.fullName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        المركز {entry.rank} · {entry.student.className} ({entry.student.section}) · نقاط التميز: {entry.student.excellencePoints}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      dir="ltr"
+                      className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums"
+                    >
+                      {entry.avg > 0 ? `${entry.avg}%` : '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCertificate({
+                          studentName: entry.student.fullName,
+                          studentCode: entry.student.code,
+                          className: entry.student.className,
+                          section: entry.student.section,
+                          rank: entry.rank,
+                          overallPercent: entry.avg,
+                          gradeLabel: entry.label,
+                          term: 'الفصل الأول',
+                          academicYear: db.meta.academicYear,
+                          schoolName: db.meta.schoolName,
+                          schoolNameEn: db.meta.schoolNameEn,
+                          principalName: db.meta.principalName,
+                          issueDate: getTodayIso(),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      <Award className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">شهادة تقدير</span>
+                    </button>
                   </div>
                 </div>
-                <span
-                  dir="ltr"
-                  className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0"
-                >
-                  {entry.avg > 0 ? `${entry.avg}%` : '—'}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -511,6 +571,8 @@ export const DashboardView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ExcellenceCertificateModal data={certificate} onClose={() => setCertificate(null)} />
     </div>
   );
 };

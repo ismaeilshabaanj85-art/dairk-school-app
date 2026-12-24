@@ -10,11 +10,12 @@ import {
   BookMarked,
   Clock,
   MapPin,
+  MessageCircle,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { ExamKind, ExamScheduleItem } from '../types/school';
 import { canWrite, filterExamSchedulesForUser } from '../utils/permissions';
-import { getTodayIso } from '../utils/arabicMatch';
+import { buildWhatsAppExamUrl, getTodayIso } from '../utils/arabicMatch';
 
 const ARABIC_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'السبت'] as const;
 const EXAM_KINDS: ExamKind[] = ['مذاكرة', 'امتحان فصلي', 'شفهي'];
@@ -24,6 +25,7 @@ export const ExamScheduleView: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState<string>('ALL');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [reminderExam, setReminderExam] = useState<ExamScheduleItem | null>(null);
 
   const [className, setClassName] = useState<string>(classNames[0] ?? '');
   const [section, setSection] = useState<string>(getSectionsForClass(classNames[0] ?? '')[0] ?? 'أ');
@@ -303,7 +305,7 @@ export const ExamScheduleView: React.FC = () => {
                 <th className="text-right px-4 py-3.5">الصف</th>
                 <th className="text-right px-4 py-3.5">الموضوعات المطلوبة</th>
                 <th className="text-right px-4 py-3.5">الوقت والقاعة</th>
-                {allowWrite && <th className="no-print text-right px-5 py-3.5">إجراء</th>}
+                <th className="no-print text-right px-5 py-3.5">إجراء</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -351,33 +353,45 @@ export const ExamScheduleView: React.FC = () => {
                       <span>{item.room}</span>
                     </p>
                   </td>
-                  {allowWrite && (
-                    <td className="no-print px-5 py-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(item)}
-                          aria-label={`تعديل ${item.subject}`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteExamSchedule(item.id)}
-                          aria-label={`حذف ${item.subject}`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  )}
+                  <td className="no-print px-5 py-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setReminderExam(item)}
+                        aria-label={`تذكير واتساب لامتحان ${item.subject}`}
+                        title="إرسال تذكير واتساب للأهالي"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>واتساب</span>
+                      </button>
+                      {allowWrite && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(item)}
+                            aria-label={`تعديل ${item.subject}`}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteExamSchedule(item.id)}
+                            aria-label={`حذف ${item.subject}`}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
               {filteredExams.length === 0 && (
                 <tr>
-                  <td colSpan={allowWrite ? 6 : 5} className="px-6 py-12 text-center text-sm text-slate-500">
+                  <td colSpan={6} className="px-6 py-12 text-center text-sm text-slate-500">
                     لا توجد مواعيد مذاكرات أو امتحانات منشورة ضمن هذا النطاق حالياً.
                   </td>
                 </tr>
@@ -386,6 +400,87 @@ export const ExamScheduleView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* 1-Tap WhatsApp Exam Reminder Picker Modal */}
+      {reminderExam && (() => {
+        const classStudents = Object.values(db.students).filter(
+          (s) => s.className === reminderExam.className
+        );
+        return (
+          <div
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="تذكير واتساب بموعد الامتحان"
+            onClick={() => setReminderExam(null)}
+          >
+            <div
+              className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
+                    <MessageCircle className="w-4 h-4 text-emerald-600" />
+                    <span>تذكير بموعد {reminderExam.kind}: {reminderExam.subject}</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {reminderExam.className} · {reminderExam.day} {reminderExam.date} ({reminderExam.timeRange})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReminderExam(null)}
+                  aria-label="إغلاق"
+                  className="min-w-[36px] min-h-[36px] rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 max-h-80 overflow-y-auto space-y-2">
+                {classStudents.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-6">
+                    لا يوجد طلاب مسجلون في هذا الصف حالياً.
+                  </p>
+                ) : (
+                  classStudents.map((stu) => (
+                    <div
+                      key={stu.id}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{stu.fullName}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          ولي الأمر: {stu.parentName} · شعبة {stu.section}
+                        </p>
+                      </div>
+                      <a
+                        href={buildWhatsAppExamUrl({
+                          parentPhone: stu.parentPhone,
+                          studentName: stu.fullName,
+                          subject: reminderExam.subject,
+                          kind: reminderExam.kind,
+                          date: reminderExam.date,
+                          day: reminderExam.day,
+                          timeRange: reminderExam.timeRange,
+                          room: reminderExam.room,
+                          topics: reminderExam.topics,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>إرسال</span>
+                      </a>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

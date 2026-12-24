@@ -6,7 +6,14 @@ import {
   filterExamSchedulesForUser,
   filterMessagesForUser,
 } from './permissions';
-import { DirectMessage, ExamScheduleItem, PaymentRecord, StudentRecord, UserAccount } from '../types/school';
+import {
+  buildWhatsAppExamUrl,
+  buildWhatsAppGradesUrl,
+  buildWhatsAppTuitionUrl,
+  computeTopStudentsByClass,
+  convertCurrency,
+} from './arabicMatch';
+import { DirectMessage, ExamScheduleItem, GradeRecord, PaymentRecord, StudentRecord, UserAccount } from '../types/school';
 
 const baseUser = (overrides: Partial<UserAccount>): UserAccount => ({
   id: 'u-1',
@@ -195,3 +202,95 @@ test('computeOverdueTuitionBalances combines USD and SYP payments accurately', (
   assert.equal(overdue[0].student.id, 'stu-2');
   assert.equal(overdue[0].remainingUsd, 600);
 });
+
+test('convertCurrency accurately converts USD <-> SYP at live exchange rate', () => {
+  assert.deepEqual(convertCurrency(250, 'USD', 12000), { usd: 250, syp: 3000000 });
+  assert.deepEqual(convertCurrency(600000, 'SYP', 12000), { usd: 50, syp: 600000 });
+  assert.deepEqual(convertCurrency(-10, 'USD', 12000), { usd: 0, syp: 0 });
+});
+
+test('WhatsApp smart templates encode Arabic school name and student details cleanly', () => {
+  const gradesUrl = buildWhatsAppGradesUrl({
+    parentPhone: '0944112233',
+    studentName: 'أحمد خليل',
+    className: 'التاسع الأساسي',
+    section: 'أ',
+    term: 'الفصل الأول',
+    overallPercent: 94.5,
+    overallLabel: 'امتياز',
+    rank: 1,
+    totalInClass: 20,
+    rows: [{ subject: 'الرياضيات', finalPercent: 96, gradeLabel: 'امتياز' }],
+  });
+  assert.ok(gradesUrl.startsWith('https://wa.me/963944112233?text='));
+  const decodedGrades = decodeURIComponent(gradesUrl);
+  assert.ok(decodedGrades.includes('مدرسة ديرك الخاصة'));
+  assert.ok(decodedGrades.includes('أحمد خليل'));
+  assert.ok(decodedGrades.includes('الرياضيات: 96%'));
+
+  const examUrl = buildWhatsAppExamUrl({
+    parentPhone: '0944990011',
+    studentName: 'آية ناصر',
+    subject: 'الفيزياء',
+    kind: 'مذاكرة',
+    date: '2026-12-28',
+    day: 'الإثنين',
+    timeRange: '08:30 - 09:30',
+    room: 'قاعة 101',
+    topics: 'الوحدة الثانية',
+  });
+  assert.ok(decodeURIComponent(examUrl).includes('تذكير بموعد مذاكرة'));
+
+  const tuitionUrl = buildWhatsAppTuitionUrl({
+    parentPhone: '0944990011',
+    studentName: 'آية ناصر',
+    remainingUsd: 200,
+    remainingSyp: 2400000,
+  });
+  const decodedTuition = decodeURIComponent(tuitionUrl);
+  assert.ok(decodedTuition.includes('$200'));
+  assert.ok(decodedTuition.includes('2,400,000 ل.س'));
+});
+
+test('computeTopStudentsByClass filters by class/section and ranks top 3 correctly', () => {
+  const grades: GradeRecord[] = [
+    {
+      id: 'g-1',
+      studentId: 'stu-1',
+      studentName: 'أحمد خليل',
+      className: 'التاسع الأساسي',
+      subject: 'الرياضيات',
+      type: 'exam',
+      score: 88,
+      maxScore: 100,
+      term: 'الفصل الأول',
+      date: '2026-12-20',
+      recordedBy: 'أ. سامر',
+      timestamp: 1,
+    },
+    {
+      id: 'g-2',
+      studentId: 'stu-2',
+      studentName: 'آية ناصر',
+      className: 'البكالوريا العلمي',
+      subject: 'الفيزياء',
+      type: 'exam',
+      score: 97,
+      maxScore: 100,
+      term: 'الفصل الأول',
+      date: '2026-12-20',
+      recordedBy: 'أ. سامر',
+      timestamp: 2,
+    },
+  ];
+  const allTop = computeTopStudentsByClass(students, grades, 'ALL', 'ALL', 3);
+  assert.equal(allTop[0].student.id, 'stu-2');
+  assert.equal(allTop[0].rank, 1);
+  assert.equal(allTop[1].student.id, 'stu-1');
+  assert.equal(allTop[1].rank, 2);
+
+  const ninthOnly = computeTopStudentsByClass(students, grades, 'التاسع الأساسي', 'أ', 3);
+  assert.equal(ninthOnly.length, 1);
+  assert.equal(ninthOnly[0].student.id, 'stu-1');
+});
+

@@ -11,11 +11,13 @@ import {
   CheckCircle2,
   Clock,
   Trash2,
+  ArrowLeftRight,
+  Save,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { CurrencyCode, PaymentRecord } from '../types/school';
 import { canAccess, canWrite, computeOverdueTuitionBalances } from '../utils/permissions';
-import { formatCurrency, formatWhatsAppPhone, getTodayIso } from '../utils/arabicMatch';
+import { buildWhatsAppTuitionUrl, convertCurrency, formatCurrency, getTodayIso } from '../utils/arabicMatch';
 
 type FinanceTab = 'tuition' | 'overdue' | 'payroll';
 
@@ -27,6 +29,7 @@ export const AccountingView: React.FC = () => {
     addPayrollRecord,
     togglePayrollStatus,
     deletePayrollRecord,
+    updateSchoolMeta,
     pushToast,
   } = useSchool();
 
@@ -58,6 +61,10 @@ export const AccountingView: React.FC = () => {
   const [payCurrency, setPayCurrency] = useState<CurrencyCode>('USD');
   const [payNote, setPayNote] = useState('');
 
+  // Live exchange rate editor
+  const [rateDraft, setRateDraft] = useState(String(db.meta.exchangeRateSypPerUsd));
+  const [savingRate, setSavingRate] = useState(false);
+
   if (!currentUser || !canAccess(currentUser, 'accounting')) {
     return (
       <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center">
@@ -73,14 +80,66 @@ export const AccountingView: React.FC = () => {
   }
 
   const allowWrite = canWrite(currentUser, 'accounting');
+  const liveRate = db.meta.exchangeRateSypPerUsd > 0 ? db.meta.exchangeRateSypPerUsd : 1;
+  const today = getTodayIso();
+
   const totalUsd = payments.filter((p) => p.currency === 'USD').reduce((s, p) => s + p.amount, 0);
   const totalSyp = payments.filter((p) => p.currency === 'SYP').reduce((s, p) => s + p.amount, 0);
+  const totalCollectedEquivalent = useMemo(() => {
+    const usdEquiv = totalUsd + totalSyp / liveRate;
+    return {
+      usd: Math.round(usdEquiv * 100) / 100,
+      syp: Math.round(usdEquiv * liveRate),
+    };
+  }, [totalUsd, totalSyp, liveRate]);
+
+  const dailyCashbox = useMemo(() => {
+    const todays = payments.filter((p) => p.date === today);
+    const usd = todays.filter((p) => p.currency === 'USD').reduce((s, p) => s + p.amount, 0);
+    const syp = todays.filter((p) => p.currency === 'SYP').reduce((s, p) => s + p.amount, 0);
+    const equivUsd = usd + syp / liveRate;
+    return {
+      count: todays.length,
+      usd: Math.round(equivUsd * 100) / 100,
+      syp: Math.round(equivUsd * liveRate),
+    };
+  }, [payments, today, liveRate]);
+
   const expectedUsd = students.reduce((s, st) => s + st.tuitionTotalUsd, 0);
+  const expectedSyp = Math.round(expectedUsd * liveRate);
 
   const overdueList = useMemo(
-    () => computeOverdueTuitionBalances(students, payments, db.meta.exchangeRateSypPerUsd),
-    [students, payments, db.meta.exchangeRateSypPerUsd]
+    () => computeOverdueTuitionBalances(students, payments, liveRate),
+    [students, payments, liveRate]
   );
+
+  const totalRemainingUsd = useMemo(
+    () => Math.round(overdueList.reduce((s, e) => s + e.remainingUsd, 0) * 100) / 100,
+    [overdueList]
+  );
+  const totalRemainingSyp = Math.round(totalRemainingUsd * liveRate);
+
+  const parsedPaymentAmount = Number(amount);
+  const livePreview = convertCurrency(
+    Number.isFinite(parsedPaymentAmount) ? parsedPaymentAmount : 0,
+    currency,
+    liveRate
+  );
+
+  const handleSaveRate = async () => {
+    const nextRate = Math.round(Number(rateDraft));
+    if (!Number.isFinite(nextRate) || nextRate < 100) {
+      pushToast('سعر صرف غير صالح', 'يرجى إدخال سعر صرف صحيح أكبر من 100 ليرة للدولار.', 'warning');
+      return;
+    }
+    setSavingRate(true);
+    try {
+      await updateSchoolMeta({ exchangeRateSypPerUsd: nextRate });
+      pushToast('تم تحديث سعر الصرف', `السعر الجديد: 1 USD = ${nextRate.toLocaleString('en-US')} SYP`, 'success');
+    } finally {
+      setSavingRate(false);
+    }
+  };
 
   const totalPayrollPendingUsd = payrollItems
     .filter((p) => p.status === 'pending' && p.currency === 'USD')
@@ -185,30 +244,93 @@ export const AccountingView: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* Live Exchange Rate Engine Bar */}
+      <div className="no-print exec-card rounded-2xl border border-blue-200/80 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-blue-700 text-white flex items-center justify-center shrink-0">
+            <ArrowLeftRight className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+              محرّك الصرف الفوري المزدوج (USD ⇄ SYP)
+            </p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              السعر المعتمد حالياً:{' '}
+              <span dir="ltr" className="font-mono font-bold text-blue-800 dark:text-blue-300 inline-block">
+                1 USD = {liveRate.toLocaleString('en-US')} SYP
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {allowWrite && (
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div dir="ltr" className="inline-flex items-center gap-2">
+              <label htmlFor="live-exchange-rate" className="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono">
+                1 USD =
+              </label>
+              <input
+                id="live-exchange-rate"
+                type="number"
+                dir="ltr"
+                min={100}
+                step={100}
+                value={rateDraft}
+                onChange={(e) => setRateDraft(e.target.value)}
+                className="w-28 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono font-bold tabular-nums text-left"
+              />
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-400 font-mono">SYP</span>
+            </div>
+            <button
+              type="button"
+              disabled={savingRate}
+              onClick={handleSaveRate}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingRate ? 'حفظ...' : 'تحديث السعر'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Dual-Currency KPI Strip */}
       <div className="no-print grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <p className="text-xs font-semibold text-slate-500">المقبوضات (USD)</p>
-          <p dir="ltr" className="font-display font-extrabold text-2xl tabular-nums text-emerald-700 dark:text-emerald-400 mt-1 text-right">
-            {formatCurrency(totalUsd, 'USD')}
+          <p className="text-xs font-semibold text-slate-500">صندوق اليوم ({dailyCashbox.count} حركات)</p>
+          <p dir="ltr" className="font-display font-extrabold text-xl tabular-nums text-emerald-700 dark:text-emerald-400 mt-1 text-right">
+            {formatCurrency(dailyCashbox.usd, 'USD')}
+          </p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            ≈ {formatCurrency(dailyCashbox.syp, 'SYP')}
           </p>
         </div>
         <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <p className="text-xs font-semibold text-slate-500">المقبوضات (SYP)</p>
-          <p className="font-display font-extrabold text-xl tabular-nums text-blue-700 dark:text-blue-400 mt-1">
-            {formatCurrency(totalSyp, 'SYP')}
+          <p className="text-xs font-semibold text-slate-500">إجمالي المقبوضات المحصّلة</p>
+          <p dir="ltr" className="font-display font-extrabold text-xl tabular-nums text-blue-700 dark:text-blue-400 mt-1 text-right">
+            {formatCurrency(totalCollectedEquivalent.usd, 'USD')}
+          </p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            ≈ {formatCurrency(totalCollectedEquivalent.syp, 'SYP')}
           </p>
         </div>
         <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <p className="text-xs font-semibold text-slate-500">إجمالي الأقساط المستحقة</p>
-          <p dir="ltr" className="font-display font-extrabold text-2xl tabular-nums text-slate-900 dark:text-white mt-1 text-right">
-            {formatCurrency(expectedUsd, 'USD')}
+          <p className="text-xs font-semibold text-slate-500">الرصيد المتبقي للتحصيل</p>
+          <p dir="ltr" className="font-display font-extrabold text-xl tabular-nums text-amber-600 dark:text-amber-400 mt-1 text-right">
+            {formatCurrency(totalRemainingUsd, 'USD')}
+          </p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            ≈ {formatCurrency(totalRemainingSyp, 'SYP')} · من أصل{' '}
+            <span dir="ltr" className="inline-block font-mono">{formatCurrency(expectedUsd, 'USD')}</span>
           </p>
         </div>
         <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <p className="text-xs font-semibold text-slate-500">رواتب بانتظار الصرف (USD)</p>
-          <p dir="ltr" className="font-display font-extrabold text-2xl tabular-nums text-amber-600 dark:text-amber-400 mt-1 text-right">
+          <p dir="ltr" className="font-display font-extrabold text-xl tabular-nums text-slate-900 dark:text-white mt-1 text-right">
             {formatCurrency(totalPayrollPendingUsd, 'USD')}
+          </p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            إجمالي الأقساط: {formatCurrency(expectedSyp, 'SYP')}
           </p>
         </div>
       </div>
@@ -254,6 +376,21 @@ export const AccountingView: React.FC = () => {
                   <span>إصدار الإيصال</span>
                 </button>
               </div>
+              {parsedPaymentAmount > 0 && (
+                <div className="rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/70 dark:bg-emerald-950/30 px-3.5 py-2 inline-flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-bold text-emerald-800 dark:text-emerald-300">
+                    المقابل الفوري حسب سعر الصرف الحالي:
+                  </span>
+                  <span
+                    dir={currency === 'USD' ? 'rtl' : 'ltr'}
+                    className="font-mono font-extrabold text-emerald-900 dark:text-emerald-200 tabular-nums inline-block"
+                  >
+                    {currency === 'USD'
+                      ? `≈ ${formatCurrency(livePreview.syp, 'SYP')}`
+                      : `≈ ${formatCurrency(livePreview.usd, 'USD')}`}
+                  </span>
+                </div>
+              )}
               <input
                 type="text"
                 value={description}
@@ -372,8 +509,13 @@ export const AccountingView: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {overdueList.map((entry) => {
-                  const msg = `تحية طيبة ولي أمر الطالب/ة ${entry.student.fullName} من إدارة مدرسة ديرك الخاصة. نذكّركم بلطف بوجود رصيد متبقٍ من القسط المدرسي قدره $${entry.remainingUsd}. شاكرين تعاونكم.`;
-                  const waUrl = `https://wa.me/${formatWhatsAppPhone(entry.student.parentPhone)}?text=${encodeURIComponent(msg)}`;
+                  const remainingSyp = Math.round(entry.remainingUsd * liveRate);
+                  const waUrl = buildWhatsAppTuitionUrl({
+                    parentPhone: entry.student.parentPhone,
+                    studentName: entry.student.fullName,
+                    remainingUsd: entry.remainingUsd,
+                    remainingSyp,
+                  });
                   return (
                     <tr key={entry.student.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                       <td className="px-5 py-3.5 whitespace-nowrap">
@@ -381,13 +523,18 @@ export const AccountingView: React.FC = () => {
                         <p className="text-[11px] text-slate-500">{entry.student.className} · ولي الأمر: {entry.student.parentName}</p>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs tabular-nums whitespace-nowrap">
-                        {formatCurrency(entry.student.tuitionTotalUsd, 'USD')}
+                        <span dir="ltr" className="inline-block">{formatCurrency(entry.student.tuitionTotalUsd, 'USD')}</span>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                        {formatCurrency(entry.paidUsdEquivalent, 'USD')}
+                        <span dir="ltr" className="inline-block">{formatCurrency(entry.paidUsdEquivalent, 'USD')}</span>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-sm font-bold text-amber-700 dark:text-amber-400 tabular-nums whitespace-nowrap">
-                        {formatCurrency(entry.remainingUsd, 'USD')}
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <p dir="ltr" className="font-mono text-sm font-bold text-amber-700 dark:text-amber-400 tabular-nums text-right">
+                          {formatCurrency(entry.remainingUsd, 'USD')}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          ≈ {formatCurrency(remainingSyp, 'SYP')}
+                        </p>
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <a
@@ -397,7 +544,7 @@ export const AccountingView: React.FC = () => {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          <span>إرسال تذكير</span>
+                          <span>تذكير بقسط مستحق</span>
                         </a>
                       </td>
                     </tr>

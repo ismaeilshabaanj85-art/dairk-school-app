@@ -54,28 +54,30 @@ export const LoginScreen: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Top Executive Header */}
-      <header className="w-full border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-slate-900 dark:bg-blue-600 text-white flex items-center justify-center font-display font-bold text-sm shrink-0 border border-amber-500/40">
-            DS
+      <header className="safe-top-header sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
+        <div className="min-h-[60px] px-4 sm:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-slate-900 dark:bg-blue-600 text-white flex items-center justify-center font-display font-bold text-sm shrink-0 border border-amber-500/40">
+              DS
+            </div>
+            <span className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white whitespace-nowrap truncate">
+              {db.meta.schoolName}
+            </span>
+            <div className="hidden sm:block shrink-0">
+              <DeveloperBadge />
+            </div>
           </div>
-          <span className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white whitespace-nowrap truncate">
-            {db.meta.schoolName}
-          </span>
-          <div className="hidden sm:block shrink-0">
-            <DeveloperBadge />
-          </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الداكن'}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-700" />}
-          <span>{theme === 'dark' ? 'الوضع النهاري' : 'الوضع الداكن'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الداكن'}
+            className="relative z-50 pointer-events-auto min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-700" />}
+            <span className="hidden sm:inline">{theme === 'dark' ? 'الوضع النهاري' : 'الوضع الداكن'}</span>
+          </button>
+        </div>
       </header>
 
       {/* Clean Minimalist Centered Executive Login */}
@@ -181,9 +183,24 @@ export const LoginScreen: React.FC = () => {
             </button>
           </form>
 
-          <div className="pt-5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="pt-5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             <span>حماية مشفّرة SHA-256</span>
-            <span>{syncStatus === 'connected' ? 'متصل بالسحابة' : 'الوضع المحلي النشط'}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  syncStatus === 'connected'
+                    ? 'bg-emerald-500'
+                    : syncStatus === 'syncing'
+                      ? 'bg-blue-500 animate-pulse'
+                      : 'bg-amber-500'
+                }`}
+              />
+              {syncStatus === 'connected'
+                ? 'متصل بالسحابة'
+                : syncStatus === 'syncing'
+                  ? 'جاري المزامنة'
+                  : 'وضع أوفلاين — محفوظ محلياً'}
+            </span>
           </div>
         </div>
       </main>

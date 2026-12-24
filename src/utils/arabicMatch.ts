@@ -308,6 +308,143 @@ export function formatCurrency(amount: number, currency: 'USD' | 'SYP'): string 
   return currency === 'USD' ? `$${formatted}` : `${formatted} ل.س`;
 }
 
+export function convertCurrency(
+  amount: number,
+  from: 'USD' | 'SYP',
+  exchangeRate: number
+): { usd: number; syp: number } {
+  const safeRate = exchangeRate > 0 ? exchangeRate : 1;
+  const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+  if (from === 'USD') {
+    return {
+      usd: Math.round(safeAmount * 100) / 100,
+      syp: Math.round(safeAmount * safeRate),
+    };
+  }
+  return {
+    usd: Math.round((safeAmount / safeRate) * 100) / 100,
+    syp: Math.round(safeAmount),
+  };
+}
+
+export function buildWhatsAppGradesUrl(params: {
+  parentPhone: string;
+  studentName: string;
+  className: string;
+  section: string;
+  term: string;
+  overallPercent: number;
+  overallLabel: string;
+  rank: number;
+  totalInClass: number;
+  rows: Array<{ subject: string; finalPercent: number; gradeLabel: string }>;
+}): string {
+  const phone = formatWhatsAppPhone(params.parentPhone);
+  const lines = params.rows
+    .map((r) => `• ${r.subject}: ${r.finalPercent}% (${r.gradeLabel})`)
+    .join('\n');
+  const message =
+    `مدرسة ديرك الخاصة\n` +
+    `السادة أولياء الأمور الكرام، نُرفق لكم كشف علامات الطالب/ة:\n` +
+    `الاسم: ${params.studentName}\n` +
+    `الصف: ${params.className} (شعبة ${params.section}) — ${params.term}\n` +
+    (lines ? `\n${lines}\n` : '\n') +
+    `\nالمعدل العام: ${params.overallPercent}% (${params.overallLabel})\n` +
+    `الترتيب على الشعبة: المركز ${params.rank} من ${params.totalInClass}\n` +
+    `مع أطيب التمنيات بدوام التفوق والنجاح.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildWhatsAppExamUrl(params: {
+  parentPhone: string;
+  studentName: string;
+  subject: string;
+  kind: string;
+  date: string;
+  day: string;
+  timeRange: string;
+  room: string;
+  topics: string;
+}): string {
+  const phone = formatWhatsAppPhone(params.parentPhone);
+  const message =
+    `مدرسة ديرك الخاصة\n` +
+    `تذكير بموعد ${params.kind} للطالب/ة: ${params.studentName}\n` +
+    `المادة: ${params.subject}\n` +
+    `اليوم والتاريخ: ${params.day} ${params.date}\n` +
+    `الوقت: ${params.timeRange} — ${params.room}\n` +
+    `الموضوعات المطلوبة: ${params.topics}\n` +
+    `بالتوفيق والنجاح لجميع طلابنا.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildWhatsAppTuitionUrl(params: {
+  parentPhone: string;
+  studentName: string;
+  remainingUsd: number;
+  remainingSyp: number;
+}): string {
+  const phone = formatWhatsAppPhone(params.parentPhone);
+  const message =
+    `مدرسة ديرك الخاصة\n` +
+    `تحية طيبة ولي أمر الطالب/ة: ${params.studentName}\n` +
+    `نود تذكيركم بلطف بوجود رصيد متبقٍ من القسط المدرسي قدره:\n` +
+    `${formatCurrency(params.remainingUsd, 'USD')} (أو ما يعادل ${formatCurrency(params.remainingSyp, 'SYP')})\n` +
+    `شاكرين لكم حسن تعاونكم واهتمامكم.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+export interface RankedStudentEntry {
+  student: StudentRecord;
+  avg: number;
+  gradesCount: number;
+  rank: number;
+  totalInGroup: number;
+  label: string;
+}
+
+export function computeTopStudentsByClass(
+  students: StudentRecord[],
+  grades: GradeRecord[],
+  className = 'ALL',
+  section = 'ALL',
+  limit = 3
+): RankedStudentEntry[] {
+  const filtered = students.filter(
+    (s) =>
+      (className === 'ALL' || s.className === className) &&
+      (section === 'ALL' || s.section === section)
+  );
+  const stuGrades = new Map<string, { sum: number; count: number }>();
+  for (const g of grades) {
+    const pct = g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0;
+    const prev = stuGrades.get(g.studentId) ?? { sum: 0, count: 0 };
+    stuGrades.set(g.studentId, { sum: prev.sum + pct, count: prev.count + 1 });
+  }
+  const ranked = filtered
+    .map((student) => {
+      const stats = stuGrades.get(student.id);
+      const avg = stats && stats.count > 0 ? Math.round((stats.sum / stats.count) * 10) / 10 : 0;
+      return {
+        student,
+        avg,
+        gradesCount: stats?.count ?? 0,
+        rank: 1,
+        totalInGroup: filtered.length,
+        label: getArabicGradeLabel(avg),
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.avg - a.avg ||
+        b.student.excellencePoints - a.student.excellencePoints ||
+        a.student.fullName.localeCompare(b.student.fullName, 'ar')
+    )
+    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+
+  return ranked.slice(0, Math.max(1, limit));
+}
+
 export function getTodayIso(): string {
   const d = new Date();
   const y = d.getFullYear();

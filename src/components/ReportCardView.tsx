@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Printer } from 'lucide-react';
+import { Award, MessageCircle, Printer } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
-import { computeStudentReport } from '../utils/arabicMatch';
+import { buildWhatsAppGradesUrl, computeStudentReport, getTodayIso } from '../utils/arabicMatch';
 import { filterStudentsForUser } from '../utils/permissions';
+import { ExcellenceCertificateModal, CertificateData } from './common/ExcellenceCertificateModal';
 
 export const ReportCardView: React.FC = () => {
   const { db, currentUser } = useSchool();
@@ -13,6 +14,7 @@ export const ReportCardView: React.FC = () => {
 
   const [selectedStudentId, setSelectedStudentId] = useState(visibleStudents[0]?.id ?? '');
   const [term, setTerm] = useState<'الفصل الأول' | 'الفصل الثاني'>('الفصل الأول');
+  const [certificate, setCertificate] = useState<CertificateData | null>(null);
 
   if (!currentUser) return null;
 
@@ -32,13 +34,47 @@ export const ReportCardView: React.FC = () => {
   );
   const allGrades = Object.values(db.grades);
   const summary = computeStudentReport(student, allGrades, classPeers, term);
+  const gradesWaUrl = buildWhatsAppGradesUrl({
+    parentPhone: student.parentPhone,
+    studentName: student.fullName,
+    className: student.className,
+    section: student.section,
+    term,
+    overallPercent: summary.overallPercent,
+    overallLabel: summary.overallLabel,
+    rank: summary.rank,
+    totalInClass: summary.totalInClass,
+    rows: summary.rows.map((r) => ({
+      subject: r.subject,
+      finalPercent: r.finalPercent,
+      gradeLabel: r.gradeLabel,
+    })),
+  });
+
+  const openCertificate = () => {
+    setCertificate({
+      studentName: student.fullName,
+      studentCode: student.code,
+      className: student.className,
+      section: student.section,
+      rank: summary.rank,
+      overallPercent: summary.overallPercent,
+      gradeLabel: summary.overallLabel,
+      term,
+      academicYear: db.meta.academicYear,
+      schoolName: db.meta.schoolName,
+      schoolNameEn: db.meta.schoolNameEn,
+      principalName: db.meta.principalName,
+      issueDate: getTodayIso(),
+    });
+  };
 
   return (
     <div className="space-y-6">
       {/* Toolbar */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="no-print flex flex-col gap-3.5">
         <div>
-          <h1 className="font-display font-bold text-2xl text-slate-900 dark:text-white">
+          <h1 className="font-display font-extrabold text-2xl text-slate-900 dark:text-white">
             الجلاء المدرسي الرسمي (A4)
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
@@ -70,6 +106,23 @@ export const ReportCardView: React.FC = () => {
             <option value="الفصل الأول">الفصل الأول</option>
             <option value="الفصل الثاني">الفصل الثاني</option>
           </select>
+          <a
+            href={gradesWaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>إرسال واتساب</span>
+          </a>
+          <button
+            type="button"
+            onClick={openCertificate}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-bold cursor-pointer whitespace-nowrap"
+          >
+            <Award className="w-4 h-4" />
+            <span>شهادة تقدير</span>
+          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -220,6 +273,8 @@ export const ReportCardView: React.FC = () => {
           </div>
         </div>
       </article>
+
+      <ExcellenceCertificateModal data={certificate} onClose={() => setCertificate(null)} />
     </div>
   );
 };

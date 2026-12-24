@@ -61,7 +61,22 @@
   background: rgb(71 85 105 / 0.55);
 }
 
-/* Dedicated A4 Print Styling for VIP ID Cards, Report Cards & Receipts */
+/* Android APK & notched mobile safe-area clearance */
+.safe-top-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media (max-width: 1023px), (display-mode: standalone) {
+  .safe-top-header {
+    padding-top: max(env(safe-area-inset-top, 28px), 28px);
+  }
+}
+
+.safe-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Dedicated A4 Print Styling for VIP ID Cards, Report Cards, Receipts & Certificates */
 @media print {
   @page {
     margin: 10mm;
@@ -94,5 +109,28 @@
 
   .print-shadow-none {
     box-shadow: none !important;
+  }
+
+  /* When printing a certificate modal, isolate it cleanly on a single A4 page */
+  body.printing-certificate #root > * {
+    visibility: hidden !important;
+  }
+
+  body.printing-certificate .certificate-print-surface,
+  body.printing-certificate .certificate-print-surface * {
+    visibility: visible !important;
+  }
+
+  body.printing-certificate .certificate-print-surface {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    z-index: 99999 !important;
   }
 }

@@ -326,21 +326,23 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             aria-hidden="true"
           />
           <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-full border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-xl">
-            <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-blue-600 text-amber-400 dark:text-white flex items-center justify-center font-display font-black text-xs border border-amber-500/40 shrink-0">
-                  DS
+            <div className="safe-top-header border-b border-slate-200 dark:border-slate-800">
+              <div className="min-h-[60px] px-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-blue-600 text-amber-400 dark:text-white flex items-center justify-center font-display font-black text-xs border border-amber-500/40 shrink-0">
+                    DS
+                  </div>
+                  <span className="font-display font-black text-sm truncate">{db.meta.schoolName}</span>
                 </div>
-                <span className="font-display font-black text-sm truncate">{db.meta.schoolName}</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(false)}
+                  aria-label="إغلاق القائمة"
+                  className="relative z-50 pointer-events-auto min-w-[44px] min-h-[44px] rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(false)}
-                aria-label="إغلاق القائمة"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
             </div>
             <div className="px-4 pt-3">
               <DeveloperBadge compact />
@@ -348,11 +350,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <nav className="flex-1 overflow-y-auto px-3 py-3">
               {renderSectionedNav(false)}
             </nav>
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 safe-bottom-nav">
               <button
                 type="button"
                 onClick={logout}
-                className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>تسجيل الخروج</span>
@@ -364,124 +366,156 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="no-print sticky top-0 z-30 h-16 px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              aria-label="فتح القائمة الجانبية"
-              className="lg:hidden p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="font-display font-extrabold text-base sm:text-lg text-slate-900 dark:text-white whitespace-nowrap truncate">
-                {currentNavMeta?.label ?? db.meta.schoolName}
-              </span>
-              <div className="hidden md:block shrink-0">
-                <DeveloperBadge />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 px-2 py-1"
-              title={
-                syncStatus === 'connected'
-                  ? 'متصل بقاعدة بيانات Firebase اللحظية'
-                  : syncStatus === 'syncing'
-                    ? 'جاري المزامنة'
-                    : 'يعمل دون إنترنت — التخزين المحلي نشط'
-              }
-            >
-              {syncStatus === 'connected' ? (
-                <Wifi className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              ) : syncStatus === 'syncing' ? (
-                <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
-              ) : (
-                <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              )}
-              <span className="whitespace-nowrap">
-                {syncStatus === 'connected'
-                  ? 'متصل'
-                  : syncStatus === 'syncing'
-                    ? 'مزامنة'
-                    : pendingCount > 0
-                      ? `محلي (${pendingCount})`
-                      : 'محلي'}
-              </span>
-            </div>
-
-            <div className="relative">
+        <header className="no-print safe-top-header sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
+          <div className="min-h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={() => setBellOpen((o) => !o)}
-                aria-label="الإشعارات"
-                className="relative p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="فتح القائمة الجانبية"
+                className="lg:hidden relative z-50 pointer-events-auto min-w-[44px] min-h-[44px] rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
               >
-                <Bell className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums flex items-center justify-center">
-                    {unreadCount}
-                  </span>
-                )}
+                <Menu className="w-5 h-5" />
               </button>
 
-              {bellOpen && (
-                <div className="absolute left-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-40 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                    <span className="text-sm font-bold text-slate-900 dark:text-white">أحدث الإشعارات</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectNav('notifications')}
-                      className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                    >
-                      عرض الكل
-                    </button>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                    {userNotifications.slice(0, 5).length === 0 ? (
-                      <p className="p-4 text-xs text-slate-500 text-center">لا توجد إشعارات حالياً.</p>
-                    ) : (
-                      userNotifications.slice(0, 5).map((n) => {
-                        const isRead = (n.readBy ?? []).includes(currentUser.id);
-                        return (
-                          <button
-                            key={n.id}
-                            type="button"
-                            onClick={() => {
-                              markNotificationRead(n.id);
-                              setBellOpen(false);
-                              setActiveModule('notifications');
-                            }}
-                            className={`w-full text-right p-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer ${
-                              !isRead ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
-                            }`}
-                          >
-                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{n.title}</p>
-                            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">
-                              {n.message}
-                            </p>
-                            <p className="text-[10px] text-slate-400 mt-1 tabular-nums">{n.createdAt}</p>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="font-display font-extrabold text-sm sm:text-lg text-slate-900 dark:text-white whitespace-nowrap truncate">
+                  {currentNavMeta?.label ?? db.meta.schoolName}
+                </span>
+                <div className="hidden md:block shrink-0">
+                  <DeveloperBadge />
                 </div>
-              )}
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الداكن'}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-700" />}
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative z-50">
+              {/* 100% Offline-First Queue & Sync Indicator */}
+              <div
+                data-testid="sync-status-pill"
+                className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2 sm:px-2.5 py-1.5 rounded-xl border shrink-0 whitespace-nowrap ${
+                  syncStatus === 'connected'
+                    ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/80 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-400'
+                    : syncStatus === 'syncing'
+                      ? 'border-blue-200 dark:border-blue-900/60 bg-blue-50/80 dark:bg-blue-950/35 text-blue-700 dark:text-blue-400'
+                      : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/35 text-amber-800 dark:text-amber-300'
+                }`}
+                title={
+                  syncStatus === 'connected'
+                    ? 'متصل بالسحابة — المزامنة اللحظية نشطة'
+                    : syncStatus === 'syncing'
+                      ? 'جاري المزامنة مع السحابة...'
+                      : pendingCount > 0
+                        ? `وضع أوفلاين — ${pendingCount} عمليات محفوظة محلياً بانتظار المزامنة`
+                        : 'وضع أوفلاين — محفوظ محلياً'
+                }
+              >
+                {syncStatus === 'connected' ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                    <Wifi className="w-3.5 h-3.5 hidden sm:block shrink-0" />
+                    <span className="sm:hidden">متصل</span>
+                    <span className="hidden sm:inline">متصل بالسحابة</span>
+                  </>
+                ) : syncStatus === 'syncing' ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>جاري المزامنة</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                    <WifiOff className="w-3.5 h-3.5 hidden sm:block shrink-0" />
+                    <span className="sm:hidden tabular-nums">
+                      {pendingCount > 0 ? `أوفلاين (${pendingCount})` : 'أوفلاين'}
+                    </span>
+                    <span className="hidden sm:inline tabular-nums">
+                      {pendingCount > 0
+                        ? `وضع أوفلاين — محفوظ محلياً (${pendingCount})`
+                        : 'وضع أوفلاين — محفوظ محلياً'}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="relative z-50">
+                <button
+                  type="button"
+                  onClick={() => setBellOpen((o) => !o)}
+                  aria-label="الإشعارات"
+                  className="relative z-50 pointer-events-auto min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center justify-center cursor-pointer"
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums flex items-center justify-center">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {bellOpen && (
+                  <div className="absolute left-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">أحدث الإشعارات</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectNav('notifications')}
+                        className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        عرض الكل
+                      </button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {userNotifications.slice(0, 5).length === 0 ? (
+                        <p className="p-4 text-xs text-slate-500 text-center">لا توجد إشعارات حالياً.</p>
+                      ) : (
+                        userNotifications.slice(0, 5).map((n) => {
+                          const isRead = (n.readBy ?? []).includes(currentUser.id);
+                          return (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => {
+                                markNotificationRead(n.id);
+                                setBellOpen(false);
+                                setActiveModule('notifications');
+                              }}
+                              className={`w-full text-right p-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer ${
+                                !isRead ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+                              }`}
+                            >
+                              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{n.title}</p>
+                              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">
+                                {n.message}
+                              </p>
+                              <p className="text-[10px] text-slate-400 mt-1 tabular-nums">{n.createdAt}</p>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الداكن'}
+                className="relative z-50 pointer-events-auto min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center justify-center cursor-pointer"
+              >
+                {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-700" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={logout}
+                aria-label="تسجيل الخروج"
+                title="تسجيل الخروج"
+                className="lg:hidden relative z-50 pointer-events-auto min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors flex items-center justify-center cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -491,7 +525,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
         <nav
           aria-label="التنقل السريع"
-          className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur grid grid-cols-5"
+          className="no-print safe-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[64px] border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur grid grid-cols-5"
         >
           {mobileBottomNav.map((item) => {
             const isActive = activeModule === item.key;
@@ -500,7 +534,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 key={item.key}
                 type="button"
                 onClick={() => handleSelectNav(item.key)}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                className={`min-h-[56px] flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors cursor-pointer ${
                   isActive ? 'text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
