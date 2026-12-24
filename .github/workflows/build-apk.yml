@@ -89,15 +89,28 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
+          echo "=== Release APK outputs ==="
+          ls -la app/build/outputs/apk/release/
+
           UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           if [ ! -f "$UNSIGNED_APK" ]; then
+            echo "app-release-unsigned.apk not found, checking app-release.apk..."
             UNSIGNED_APK="app/build/outputs/apk/release/app-release.apk"
           fi
+          if [ ! -f "$UNSIGNED_APK" ]; then
+            echo "ERROR: No release APK found in app/build/outputs/apk/release/"
+            exit 1
+          fi
 
-          # Locate latest Android SDK build-tools for zipalign and apksigner
-          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
-          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
-          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          # Locate latest Android SDK build-tools for zipalign and apksigner reliably
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          echo "Using Android build-tools: $BUILD_TOOLS"
+          if [ -z "$BUILD_TOOLS" ] || [ ! -x "$BUILD_TOOLS/zipalign" ] || [ ! -x "$BUILD_TOOLS/apksigner" ]; then
+            echo "ERROR: zipalign or apksigner not found in $BUILD_TOOLS"
+            ls -la "$SDK_DIR/build-tools" || true
+            exit 1
+          fi
 
           KEYSTORE_PATH="$RUNNER_TEMP/dairak-release.jks"
           keytool -genkeypair -v \
@@ -110,9 +123,9 @@ jobs:
             -validity 10000 \
             -dname "CN=DAIRAK SCHOOL, OU=IT, O=Dairak Private School, L=Derik, ST=Al-Hasakah, C=SY"
 
-          "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" "$RUNNER_TEMP/aligned.apk"
 
-          "$APKSIGNER" sign \
+          "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE_PATH" \
             --ks-pass "pass:$KEYSTORE_PASS" \
             --key-pass "pass:$KEYSTORE_PASS" \
@@ -122,7 +135,7 @@ jobs:
             --out "../Dairak-School-Official.apk" \
             "$RUNNER_TEMP/aligned.apk"
 
-          "$APKSIGNER" verify --verbose "../Dairak-School-Official.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose "../Dairak-School-Official.apk"
           ls -lh "../Dairak-School-Official.apk"
 
       - name: Upload Dairak-School-Official-APK
