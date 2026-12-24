@@ -520,6 +520,116 @@ export function createSeedDatabase(): SchoolDatabase {
     },
   };
 
+  const examSchedules: SchoolDatabase['examSchedules'] = {
+    'ex-1': {
+      id: 'ex-1',
+      className: 'التاسع الأساسي',
+      section: 'أ',
+      subject: 'الرياضيات',
+      kind: 'مذاكرة',
+      date: '2026-12-28',
+      day: 'الإثنين',
+      timeRange: '08:30 - 09:30',
+      room: 'قاعة 101',
+      topics: 'الوحدة الثانية: المعادلات والمتراجحات من الدرجة الأولى (ص 38 إلى ص 62)',
+      publishedBy: 'أ. سامر يوسف العلي',
+      timestamp: now - 3600000 * 6,
+    },
+    'ex-2': {
+      id: 'ex-2',
+      className: 'التاسع الأساسي',
+      section: 'أ',
+      subject: 'الفيزياء',
+      kind: 'مذاكرة',
+      date: '2026-12-30',
+      day: 'الأربعاء',
+      timeRange: '10:00 - 11:00',
+      room: 'المخبر 1',
+      topics: 'قانون أوم والدارات الكهربائية البسيطة مع المسائل المحلولة',
+      publishedBy: 'أ. سامر يوسف العلي',
+      timestamp: now - 3600000 * 4,
+    },
+    'ex-3': {
+      id: 'ex-3',
+      className: 'البكالوريا العلمي',
+      section: 'أ',
+      subject: 'الرياضيات',
+      kind: 'امتحان فصلي',
+      date: '2027-01-04',
+      day: 'الإثنين',
+      timeRange: '09:00 - 11:30',
+      room: 'قاعة 301',
+      topics: 'التحليل: النهايات والاستمرار والاشتقاق + الأشعة في الفراغ',
+      publishedBy: 'إدارة مدرسة ديرك الخاصة',
+      timestamp: now - 3600000 * 2,
+    },
+  };
+
+  const directMessages: SchoolDatabase['directMessages'] = {
+    'dm-1': {
+      id: 'dm-1',
+      studentId: 'stu-1001',
+      studentName: 'أحمد إبراهيم خليل',
+      className: 'التاسع الأساسي',
+      senderId: 'u-student-1',
+      senderName: 'إبراهيم خليل (ولي أمر)',
+      senderRole: 'student',
+      body: 'السلام عليكم، نرجو تزويدنا بموعد جلسة المراجعة الإضافية لمادة الرياضيات قبل المذاكرة القادمة.',
+      createdAt: `${today} 08:30`,
+      timestamp: now - 3600000 * 3,
+    },
+    'dm-2': {
+      id: 'dm-2',
+      studentId: 'stu-1001',
+      studentName: 'أحمد إبراهيم خليل',
+      className: 'التاسع الأساسي',
+      senderId: 'u-super-dairak',
+      senderName: 'إدارة مدرسة ديرك الخاصة',
+      senderRole: 'principal',
+      body: 'وعليكم السلام ورحمة الله، جلسة المراجعة ستُعقد يوم الأحد الساعة 12:30 في القاعة 101 بإشراف الأستاذ سامر.',
+      createdAt: `${today} 09:10`,
+      timestamp: now - 3600000 * 2,
+    },
+  };
+
+  const payroll: SchoolDatabase['payroll'] = {
+    'pr-1': {
+      id: 'pr-1',
+      staffName: 'أ. خالد محمود سعيد',
+      roleTitle: 'الموجّه التربوي العام',
+      month: '2026-12',
+      amount: 350,
+      currency: 'USD',
+      status: 'paid',
+      note: 'راتب شهر كانون الأول 2026',
+      paidAt: '2026-12-20',
+      timestamp: now - 86400000 * 4,
+    },
+    'pr-2': {
+      id: 'pr-2',
+      staffName: 'أ. سامر يوسف العلي',
+      roleTitle: 'مدرّس الرياضيات والفيزياء',
+      month: '2026-12',
+      amount: 320,
+      currency: 'USD',
+      status: 'pending',
+      note: 'بانتظار الصرف في نهاية الشهر',
+      timestamp: now - 86400000 * 2,
+    },
+    'pr-3': {
+      id: 'pr-3',
+      staffName: 'أ. ريم عبد الله حسين',
+      roleTitle: 'مدرّسة اللغة العربية والإنكليزية',
+      month: '2026-12',
+      amount: 2800000,
+      currency: 'SYP',
+      status: 'paid',
+      note: 'تم الصرف نقداً',
+      paidAt: '2026-12-21',
+      timestamp: now - 86400000 * 3,
+    },
+  };
+
   return {
     meta: {
       schoolName: 'مدرسة ديرك الخاصة',
@@ -533,6 +643,7 @@ export function createSeedDatabase(): SchoolDatabase {
     students,
     attendance,
     grades,
+    examSchedules,
     notifications,
     timetable,
     homework,
@@ -540,6 +651,8 @@ export function createSeedDatabase(): SchoolDatabase {
     busRoutes,
     behavior,
     announcements,
+    directMessages,
     payments,
+    payroll,
   };
 }

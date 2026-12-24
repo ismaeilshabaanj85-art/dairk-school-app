@@ -4,10 +4,13 @@ import {
   AttendanceRecord,
   BehaviorRecord,
   BusRoute,
+  DirectMessage,
+  ExamScheduleItem,
   GradeRecord,
   HomeworkItem,
   ModuleKey,
   PaymentRecord,
+  PayrollRecord,
   SchoolDatabase,
   SchoolNotification,
   StudentRecord,
@@ -91,6 +94,12 @@ interface SchoolContextValue {
   deleteBusRoute: (id: string) => Promise<void>;
   addBehaviorRecord: (item: Omit<BehaviorRecord, 'id'>) => Promise<void>;
   addAnnouncement: (item: Omit<AnnouncementItem, 'id' | 'timestamp' | 'date'>) => Promise<void>;
+  upsertExamSchedule: (item: Omit<ExamScheduleItem, 'id' | 'timestamp'> & { id?: string }) => Promise<void>;
+  deleteExamSchedule: (id: string) => Promise<void>;
+  sendDirectMessage: (studentId: string, body: string) => Promise<void>;
+  addPayrollRecord: (item: Omit<PayrollRecord, 'id' | 'timestamp'>) => Promise<void>;
+  togglePayrollStatus: (id: string) => Promise<void>;
+  deletePayrollRecord: (id: string) => Promise<void>;
   recordPayment: (item: Omit<PaymentRecord, 'id' | 'timestamp' | 'receiptNo'>) => Promise<PaymentRecord>;
   updateSchoolMeta: (partial: Partial<SchoolDatabase['meta']>) => Promise<void>;
 }
@@ -151,6 +160,7 @@ function ensureDbShape(raw: Partial<SchoolDatabase> | null, fallback: SchoolData
     students: normalizedStudents,
     attendance: raw?.attendance ?? {},
     grades: raw?.grades ?? {},
+    examSchedules: raw?.examSchedules ?? fallback.examSchedules,
     notifications: raw?.notifications ?? {},
     timetable: raw?.timetable ?? fallback.timetable,
     homework: raw?.homework ?? fallback.homework,
@@ -158,7 +168,9 @@ function ensureDbShape(raw: Partial<SchoolDatabase> | null, fallback: SchoolData
     busRoutes: raw?.busRoutes ?? fallback.busRoutes,
     behavior: raw?.behavior ?? {},
     announcements: raw?.announcements ?? fallback.announcements,
+    directMessages: raw?.directMessages ?? fallback.directMessages,
     payments: raw?.payments ?? {},
+    payroll: raw?.payroll ?? fallback.payroll,
   };
 }
 
@@ -836,6 +848,170 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [syncWrite, addNotification, pushToast]
   );
 
+  const upsertExamSchedule = useCallback(
+    async (item: Omit<ExamScheduleItem, 'id' | 'timestamp'> & { id?: string }) => {
+      const isEdit = Boolean(item.id);
+      const id = item.id || `ex-${Date.now()}`;
+      const record: ExamScheduleItem = {
+        ...item,
+        section: sanitizeText(item.section, 16),
+        subject: sanitizeText(item.subject, 80),
+        day: sanitizeText(item.day, 24),
+        timeRange: sanitizeText(item.timeRange, 40),
+        room: sanitizeText(item.room, 40),
+        topics: sanitizeText(item.topics, 500),
+        id,
+        timestamp: Date.now(),
+      };
+      const targetStudents = Object.values(db.students).filter(
+        (s) => s.className === record.className
+      );
+      const nowTs = Date.now();
+      const notifUpdates: Record<string, SchoolNotification> = {};
+      if (!isEdit) {
+        targetStudents.forEach((stu, idx) => {
+          const nid = `notif-ex-${nowTs}-${idx}`;
+          notifUpdates[nid] = {
+            id: nid,
+            recipientStudentId: stu.id,
+            title: `${record.kind} جديدة — ${record.subject}`,
+            message: `تم نشر موعد ${record.kind} لمادة ${record.subject} يوم ${record.day} (${record.date}) الساعة ${record.timeRange} في ${record.room}. المطلوب: ${record.topics}`,
+            category: 'announcement',
+            createdAt: `${getTodayIso()} ${getNowTime()}`,
+            timestamp: nowTs + idx,
+            readBy: [],
+          };
+        });
+      }
+
+      setDb((prev) => ({
+        ...prev,
+        examSchedules: { ...prev.examSchedules, [id]: record },
+        notifications: isEdit ? prev.notifications : { ...prev.notifications, ...notifUpdates },
+      }));
+      await syncWrite(`examSchedules/${id}`, record);
+      for (const [nid, n] of Object.entries(notifUpdates)) {
+        await syncWrite(`notifications/${nid}`, n);
+      }
+
+      pushToast(
+        isEdit ? 'تم تحديث موعد الامتحان' : 'تم نشر جدول الامتحان بنجاح',
+        isEdit
+          ? `${record.subject} — ${record.className}`
+          : `تم إرسال إشعار فوري إلى ${targetStudents.length} طالب في ${record.className}.`,
+        'success'
+      );
+    },
+    [db.students, syncWrite, pushToast]
+  );
+
+  const deleteExamSchedule = useCallback(
+    async (id: string) => {
+      setDb((prev) => {
+        const next = { ...prev.examSchedules };
+        delete next[id];
+        return { ...prev, examSchedules: next };
+      });
+      await syncRemove(`examSchedules/${id}`);
+      pushToast('تم حذف الموعد من الجدول', undefined, 'info');
+    },
+    [syncRemove, pushToast]
+  );
+
+  const sendDirectMessage = useCallback(
+    async (studentId: string, body: string) => {
+      if (!currentUser) return;
+      const cleanBody = sanitizeText(body, 800);
+      if (!cleanBody) return;
+      const student = db.students[studentId];
+      if (!student) return;
+      // Strict isolation: students may only message within their own studentId thread
+      if (currentUser.role === 'student' && currentUser.studentId !== studentId) {
+        pushToast('وصول مرفوض', 'لا يمكن مراسلة حساب طالب آخر.', 'error');
+        return;
+      }
+      const id = `dm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      const record: DirectMessage = {
+        id,
+        studentId: student.id,
+        studentName: student.fullName,
+        className: student.className,
+        senderId: currentUser.id,
+        senderName: currentUser.fullName,
+        senderRole: currentUser.role,
+        body: cleanBody,
+        createdAt: `${getTodayIso()} ${getNowTime()}`,
+        timestamp: Date.now(),
+      };
+      setDb((prev) => ({
+        ...prev,
+        directMessages: { ...prev.directMessages, [id]: record },
+      }));
+      await syncWrite(`directMessages/${id}`, record);
+
+      await addNotification({
+        recipientStudentId: currentUser.role === 'student' ? undefined : student.id,
+        recipientRole: currentUser.role === 'student' ? 'principal' : undefined,
+        title: `رسالة جديدة — ${student.fullName}`,
+        message: cleanBody.slice(0, 140),
+        category: 'announcement',
+      });
+      pushToast('تم إرسال الرسالة', student.fullName, 'success');
+    },
+    [currentUser, db.students, syncWrite, addNotification, pushToast]
+  );
+
+  const addPayrollRecord = useCallback(
+    async (item: Omit<PayrollRecord, 'id' | 'timestamp'>) => {
+      const id = `pr-${Date.now()}`;
+      const record: PayrollRecord = {
+        ...item,
+        staffName: sanitizeText(item.staffName, 120),
+        roleTitle: sanitizeText(item.roleTitle, 120),
+        note: item.note ? sanitizeText(item.note, 240) : undefined,
+        id,
+        timestamp: Date.now(),
+      };
+      setDb((prev) => ({ ...prev, payroll: { ...prev.payroll, [id]: record } }));
+      await syncWrite(`payroll/${id}`, record);
+      pushToast('تم إضافة بند راتب جديد', record.staffName, 'success');
+    },
+    [syncWrite, pushToast]
+  );
+
+  const togglePayrollStatus = useCallback(
+    async (id: string) => {
+      const existing = db.payroll[id];
+      if (!existing) return;
+      const nextStatus: PayrollRecord['status'] = existing.status === 'paid' ? 'pending' : 'paid';
+      const updated: PayrollRecord = {
+        ...existing,
+        status: nextStatus,
+        paidAt: nextStatus === 'paid' ? getTodayIso() : undefined,
+      };
+      setDb((prev) => ({ ...prev, payroll: { ...prev.payroll, [id]: updated } }));
+      await syncWrite(`payroll/${id}`, updated);
+      pushToast(
+        nextStatus === 'paid' ? 'تم تسجيل صرف الراتب' : 'تمت إعادة البند إلى قيد الانتظار',
+        updated.staffName,
+        'info'
+      );
+    },
+    [db.payroll, syncWrite, pushToast]
+  );
+
+  const deletePayrollRecord = useCallback(
+    async (id: string) => {
+      setDb((prev) => {
+        const next = { ...prev.payroll };
+        delete next[id];
+        return { ...prev, payroll: next };
+      });
+      await syncRemove(`payroll/${id}`);
+    },
+    [syncRemove]
+  );
+
   const recordPayment = useCallback(
     async (item: Omit<PaymentRecord, 'id' | 'timestamp' | 'receiptNo'>) => {
       const id = `pay-${Date.now()}`;
@@ -900,6 +1076,12 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteBusRoute,
         addBehaviorRecord,
         addAnnouncement,
+        upsertExamSchedule,
+        deleteExamSchedule,
+        sendDirectMessage,
+        addPayrollRecord,
+        togglePayrollStatus,
+        deletePayrollRecord,
         recordPayment,
         updateSchoolMeta,
       }}

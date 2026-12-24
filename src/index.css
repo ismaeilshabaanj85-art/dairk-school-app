@@ -2,19 +2,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Cairo", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans Arabic", "Cairo", system-ui, sans-serif;
+  --font-display: "Cairo", system-ui, sans-serif;
+  --font-sans: "Cairo", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
-  html {
-    font-family: var(--font-sans);
+  html, body {
+    font-family: "Cairo", system-ui, sans-serif;
     direction: rtl;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
+    font-family: "Cairo", system-ui, sans-serif;
+  }
+
+  button, input, select, textarea {
+    font-family: "Cairo", system-ui, sans-serif;
   }
 
   .tabular-nums {
@@ -27,6 +31,15 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* Subtle executive card depth */
+.exec-card {
+  box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.08);
+}
+
+.dark .exec-card {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.35), 0 10px 28px -14px rgb(0 0 0 / 0.55);
 }
 
 /* Smooth custom scrollbar */

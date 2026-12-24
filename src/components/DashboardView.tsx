@@ -11,12 +11,16 @@ import {
   Megaphone,
   QrCode,
   BarChart3,
+  Trophy,
+  Activity,
+  CalendarClock,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { ROLE_LABELS } from '../types/school';
 import {
   canAccess,
   filterAttendanceForUser,
+  filterExamSchedulesForUser,
   filterGradesForUser,
   filterNotificationsForUser,
   filterPaymentsForUser,
@@ -41,6 +45,15 @@ export const DashboardView: React.FC = () => {
   const visibleGrades = useMemo(
     () => filterGradesForUser(currentUser, Object.values(db.grades)),
     [currentUser, db.grades]
+  );
+  const visibleExams = useMemo(
+    () =>
+      filterExamSchedulesForUser(
+        currentUser,
+        Object.values(db.examSchedules ?? {}),
+        Object.values(db.students)
+      ).sort((a, b) => a.date.localeCompare(b.date)),
+    [currentUser, db.examSchedules, db.students]
   );
   const visiblePayments = useMemo(
     () => filterPaymentsForUser(currentUser, Object.values(db.payments)),
@@ -67,7 +80,7 @@ export const DashboardView: React.FC = () => {
     return Math.round((total / visibleGrades.length) * 10) / 10;
   }, [visibleGrades]);
 
-  // Subject analytics bar chart data
+  // Subject analytics horizontal bars
   const subjectStats = useMemo(() => {
     const map = new Map<string, { sum: number; count: number }>();
     for (const g of visibleGrades) {
@@ -84,6 +97,61 @@ export const DashboardView: React.FC = () => {
       .sort((a, b) => b.avg - a.avg);
   }, [visibleGrades]);
 
+  // Honor Roll Leaderboard (لوحة الشرف)
+  const leaderboard = useMemo(() => {
+    const stuGrades = new Map<string, { sum: number; count: number }>();
+    for (const g of visibleGrades) {
+      const pct = g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0;
+      const prev = stuGrades.get(g.studentId) ?? { sum: 0, count: 0 };
+      stuGrades.set(g.studentId, { sum: prev.sum + pct, count: prev.count + 1 });
+    }
+    return visibleStudents
+      .map((student) => {
+        const stats = stuGrades.get(student.id);
+        const avg = stats && stats.count > 0 ? Math.round((stats.sum / stats.count) * 10) / 10 : 0;
+        return { student, avg, gradesCount: stats?.count ?? 0 };
+      })
+      .sort((a, b) => b.avg - a.avg || b.student.excellencePoints - a.student.excellencePoints)
+      .slice(0, 5);
+  }, [visibleStudents, visibleGrades]);
+
+  // Live Activity Feed merging attendance, grades, exams, announcements
+  const activityFeed = useMemo(() => {
+    type FeedItem = { id: string; title: string; detail: string; time: string; tone: 'emerald' | 'blue' | 'amber'; ts: number };
+    const items: FeedItem[] = [];
+    for (const a of visibleAttendance.slice(0, 6)) {
+      items.push({
+        id: `feed-a-${a.id}`,
+        title: a.status === 'present' ? `حضور: ${a.studentName}` : `تأخر: ${a.studentName}`,
+        detail: `${a.className} · ${a.method === 'qr' ? 'مسح QR' : 'يدوي'}`,
+        time: `${a.time}`,
+        tone: a.status === 'present' ? 'emerald' : 'amber',
+        ts: a.timestamp,
+      });
+    }
+    for (const ex of visibleExams.slice(0, 3)) {
+      items.push({
+        id: `feed-ex-${ex.id}`,
+        title: `${ex.kind}: ${ex.subject}`,
+        detail: `${ex.className} · ${ex.day} ${ex.date}`,
+        time: ex.timeRange,
+        tone: 'blue',
+        ts: ex.timestamp,
+      });
+    }
+    for (const ann of Object.values(db.announcements).slice(0, 3)) {
+      items.push({
+        id: `feed-ann-${ann.id}`,
+        title: ann.title,
+        detail: `إعلان · ${ann.audience}`,
+        time: ann.date,
+        tone: 'amber',
+        ts: ann.timestamp,
+      });
+    }
+    return items.sort((a, b) => b.ts - a.ts).slice(0, 6);
+  }, [visibleAttendance, visibleExams, db.announcements]);
+
   const totalUsdCollected = useMemo(
     () => visiblePayments.filter((p) => p.currency === 'USD').reduce((s, p) => s + p.amount, 0),
     [visiblePayments]
@@ -93,32 +161,27 @@ export const DashboardView: React.FC = () => {
     [visiblePayments]
   );
 
-  const announcements = useMemo(
-    () => Object.values(db.announcements).sort((a, b) => b.timestamp - a.timestamp).slice(0, 3),
-    [db.announcements]
-  );
-
   const ownStudent = currentUser.role === 'student' ? visibleStudents[0] : undefined;
 
   return (
     <div className="space-y-6">
       {/* Executive Welcome Banner */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
             {db.meta.schoolName} · {db.meta.schoolNameEn} · {ROLE_LABELS[currentUser.role]}
           </p>
-          <h1 className="font-display font-bold text-2xl text-slate-900 dark:text-white mt-1">
+          <h1 className="font-display font-black text-2xl sm:text-[26px] text-slate-900 dark:text-white mt-1">
             أهلاً بك، {currentUser.fullName}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-400 mt-1">
             {currentUser.role === 'principal'
-              ? 'مركز القيادة الإداري الشامل — تحكم كامل بالحسابات، الحضور، العلامات، الحافلات، والمحاسبة.'
+              ? 'مركز القيادة الشامل — متابعة الحضور، لوحة الشرف، الامتحانات، الحافلات، والمالية بعملتين.'
               : currentUser.role === 'supervisor'
-                ? 'بيئة عمل الموجّه التربوي المعزولة — ماسح البوابة، السلوك، الحافلات، ورصد العلامات.'
+                ? 'بيئة عمل الموجّه التربوي — ماسح البوابة، السلوك، الحافلات، وجدول الامتحانات.'
                 : currentUser.role === 'teacher'
                   ? `صفوفك المخصّصة: ${(currentUser.assignedClasses ?? []).join('، ') || 'غير محددة'} · موادك: ${(currentUser.assignedSubjects ?? []).join('، ') || 'غير محددة'}.`
-                  : 'حساب الطالب وولي الأمر المعزول — متابعة الحضور، العلامات، الجلاء، والواجبات اليومية.'}
+                  : 'حساب الطالب وولي الأمر المعزول — متابعة الحضور، العلامات، الامتحانات، والواجبات.'}
           </p>
         </div>
 
@@ -127,30 +190,40 @@ export const DashboardView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveModule('gate_scanner')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
             >
               <ScanLine className="w-4 h-4" />
-              <span>فتح ماسح البوابة</span>
+              <span>ماسح البوابة</span>
+            </button>
+          )}
+          {canAccess(currentUser, 'exam_schedule') && (
+            <button
+              type="button"
+              onClick={() => setActiveModule('exam_schedule')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>الامتحانات</span>
             </button>
           )}
           {canAccess(currentUser, 'grades') && currentUser.role !== 'student' && (
             <button
               type="button"
               onClick={() => setActiveModule('grades')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>رصد العلامات</span>
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>العلامات</span>
             </button>
           )}
           {currentUser.role === 'student' && (
             <button
               type="button"
               onClick={() => setActiveModule('report_card')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Award className="w-4 h-4" />
-              <span>عرض الجلاء المدرسي</span>
+              <span>عرض الجلاء</span>
             </button>
           )}
         </div>
@@ -158,83 +231,83 @@ export const DashboardView: React.FC = () => {
 
       {/* Role-Adapted KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-medium">
+            <span className="text-xs font-bold">
               {currentUser.role === 'student' ? 'نقاط التميز' : 'الطلاب ضمن نطاقك'}
             </span>
             <Users className="w-4 h-4 text-blue-700 dark:text-blue-400" />
           </div>
-          <p className="mt-2 font-display font-bold text-2xl tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-2 font-display font-black text-2xl tabular-nums text-slate-900 dark:text-white">
             {currentUser.role === 'student' ? ownStudent?.excellencePoints ?? 0 : visibleStudents.length}
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
             {currentUser.role === 'student'
               ? `${ownStudent?.className ?? ''} · شعبة ${ownStudent?.section ?? ''}`
               : 'معزول حسب صلاحيات الحساب'}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-medium">الحضور اليومي</span>
+            <span className="text-xs font-bold">الحضور اليومي</span>
             <ScanLine className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <p className="mt-2 font-display font-bold text-2xl tabular-nums text-slate-900 dark:text-white">
-            {presentToday} <span className="text-sm font-normal text-slate-500">حاضر · {lateToday} متأخر</span>
+          <p className="mt-2 font-display font-black text-2xl tabular-nums text-slate-900 dark:text-white">
+            {presentToday} <span className="text-sm font-semibold text-slate-500">حاضر · {lateToday} متأخر</span>
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">نسبة الانضباط {presentRate}%</p>
+          <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">نسبة الانضباط <span dir="ltr">{presentRate}%</span></p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-medium">المعدل العام للعلامات</span>
+            <span className="text-xs font-bold">المعدل العام للعلامات</span>
             <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
-          <p className="mt-2 font-display font-bold text-2xl tabular-nums text-slate-900 dark:text-white">
+          <p dir="ltr" className="mt-2 font-display font-black text-2xl tabular-nums text-slate-900 dark:text-white text-right">
             {avgPercent}%
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             من إجمالي {visibleGrades.length} علامة مرصودة
           </p>
         </div>
 
         {canAccess(currentUser, 'accounting') && currentUser.role !== 'student' ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-xs font-medium">المقبوضات المحصّلة</span>
+              <span className="text-xs font-bold">المقبوضات المحصّلة</span>
               <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <p className="mt-2 font-display font-bold text-xl tabular-nums text-slate-900 dark:text-white">
+            <p dir="ltr" className="mt-2 font-display font-black text-xl tabular-nums text-slate-900 dark:text-white text-right">
               {formatCurrency(totalUsdCollected, 'USD')}
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
               + {formatCurrency(totalSypCollected, 'SYP')}
             </p>
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-xs font-medium">الإشعارات الواردة</span>
-              <Bus className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+              <span className="text-xs font-bold">الامتحانات القادمة</span>
+              <CalendarClock className="w-4 h-4 text-blue-700 dark:text-blue-400" />
             </div>
-            <p className="mt-2 font-display font-bold text-2xl tabular-nums text-slate-900 dark:text-white">
-              {visibleNotifications.length}
+            <p className="mt-2 font-display font-black text-2xl tabular-nums text-slate-900 dark:text-white">
+              {visibleExams.length}
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">تنبيهات العلامات والحضور</p>
+            <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">مواعيد مجدولة ضمن نطاقك</p>
           </div>
         )}
       </div>
 
-      {/* Real-Time Analytics Charts Row */}
+      {/* Analytics Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="lg:col-span-7 exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
+            <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-blue-700 dark:text-blue-400" />
               <span>تحليل متوسط العلامات حسب المادة</span>
             </h2>
-            <span className="text-xs text-slate-500 tabular-nums">{subjectStats.length} مواد</span>
+            <span className="text-xs font-semibold text-slate-500 tabular-nums">{subjectStats.length} مواد</span>
           </div>
           {subjectStats.length === 0 ? (
             <p className="text-sm text-slate-500 py-8 text-center">لا توجد بيانات علامات لعرض التحليل بعد.</p>
@@ -243,8 +316,8 @@ export const DashboardView: React.FC = () => {
               {subjectStats.map((item) => (
                 <div key={item.subject} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{item.subject}</span>
-                    <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">{item.subject}</span>
+                    <span dir="ltr" className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
                       {item.avg}%
                     </span>
                   </div>
@@ -266,41 +339,29 @@ export const DashboardView: React.FC = () => {
           )}
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-5 exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
-            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+            <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
               توزيع الحضور اليومي
             </h2>
             <div className="h-4 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
-              <div
-                className="h-full bg-emerald-600"
-                style={{ width: `${presentRate}%` }}
-                title={`حاضر ${presentRate}%`}
-              />
-              <div
-                className="h-full bg-amber-500"
-                style={{ width: `${lateRate}%` }}
-                title={`متأخر ${lateRate}%`}
-              />
+              <div className="h-full bg-emerald-600" style={{ width: `${presentRate}%` }} title={`حاضر ${presentRate}%`} />
+              <div className="h-full bg-amber-500" style={{ width: `${lateRate}%` }} title={`متأخر ${lateRate}%`} />
             </div>
             <div className="grid grid-cols-3 gap-3 text-center pt-1">
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-                <p className="text-lg font-display font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                  {presentToday}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">حاضر</p>
+                <p className="text-lg font-display font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{presentToday}</p>
+                <p className="text-[11px] font-bold text-slate-500 mt-0.5">حاضر</p>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-                <p className="text-lg font-display font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                  {lateToday}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">متأخر</p>
+                <p className="text-lg font-display font-black text-amber-600 dark:text-amber-400 tabular-nums">{lateToday}</p>
+                <p className="text-[11px] font-bold text-slate-500 mt-0.5">متأخر</p>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-                <p className="text-lg font-display font-bold text-slate-700 dark:text-slate-300 tabular-nums">
+                <p className="text-lg font-display font-black text-slate-700 dark:text-slate-300 tabular-nums">
                   {Math.max(0, visibleStudents.length - presentToday - lateToday)}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">لم يُسجّل</p>
+                <p className="text-[11px] font-bold text-slate-500 mt-0.5">لم يُسجّل</p>
               </div>
             </div>
           </div>
@@ -310,7 +371,7 @@ export const DashboardView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveModule('bus_routes')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
               >
                 <Bus className="w-3.5 h-3.5 text-amber-600" />
                 <span>الحافلات</span>
@@ -320,7 +381,7 @@ export const DashboardView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveModule('students_qr')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
               >
                 <QrCode className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                 <span>بطاقات QR</span>
@@ -330,153 +391,126 @@ export const DashboardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Content Split */}
+      {/* Honor Roll Leaderboard (لوحة الشرف) & Live Activity Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 space-y-6">
-          {ownStudent && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row items-center gap-6">
-              <QrCodeCanvas value={ownStudent.qrToken} size={132} alt={`بطاقة ${ownStudent.fullName}`} />
-              <div className="flex-1 text-center sm:text-right">
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">بطاقة الطالب الذكية</p>
-                <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white mt-1">
-                  {ownStudent.fullName}
-                </h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                  {ownStudent.className} · شعبة {ownStudent.section} · الرقم #{ownStudent.code}
-                </p>
-                <p dir="ltr" className="text-xs font-mono text-slate-500 mt-2 text-center sm:text-right">
-                  {ownStudent.qrToken}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveModule('students_qr')}
-                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold cursor-pointer"
+        <div className="lg:col-span-7 exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-500" />
+              <span>لوحة الشرف — أوائل الطلاب</span>
+            </h2>
+            {canAccess(currentUser, 'report_card') && (
+              <button
+                type="button"
+                onClick={() => setActiveModule('report_card')}
+                className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>الجلاء الرسمي</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {leaderboard.map((entry, idx) => (
+              <div key={entry.student.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`w-7 h-7 rounded-lg font-mono font-black text-xs flex items-center justify-center shrink-0 ${
+                      idx === 0
+                        ? 'bg-amber-400 text-slate-950'
+                        : idx === 1
+                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
+                          : idx === 2
+                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{entry.student.fullName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {entry.student.className} · نقاط التميز: {entry.student.excellencePoints}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  dir="ltr"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0"
                 >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>فتح البطاقة للطباعة</span>
-                </button>
+                  {entry.avg > 0 ? `${entry.avg}%` : '—'}
+                </span>
               </div>
-            </div>
-          )}
-
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
-                سجل الحضور الأخير
-              </h2>
-              {canAccess(currentUser, 'gate_scanner') && (
-                <button
-                  type="button"
-                  onClick={() => setActiveModule('gate_scanner')}
-                  className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>ماسح البوابة</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-950/60 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th className="text-right font-semibold px-5 py-3">الطالب</th>
-                    <th className="text-right font-semibold px-4 py-3">الصف</th>
-                    <th className="text-right font-semibold px-4 py-3">الوقت</th>
-                    <th className="text-right font-semibold px-4 py-3">الطريقة</th>
-                    <th className="text-right font-semibold px-5 py-3">الحالة</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {visibleAttendance
-                    .slice()
-                    .sort((a, b) => b.timestamp - a.timestamp)
-                    .slice(0, 6)
-                    .map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {row.studentName}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {row.className}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {row.time} · {row.date}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          {row.method === 'qr' ? 'بطاقة QR' : 'إدخال يدوي'}
-                        </td>
-                        <td className="px-5 py-3 whitespace-nowrap text-xs font-semibold">
-                          <span
-                            className={
-                              row.status === 'present'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : row.status === 'late'
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-rose-700 dark:text-rose-400'
-                            }
-                          >
-                            {row.status === 'present' ? 'حاضر' : row.status === 'late' ? 'متأخر' : row.status === 'absent' ? 'غائب' : 'إذن'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
+            ))}
           </div>
         </div>
 
-        <div className="lg:col-span-4 space-y-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>إعلانات المدرسة</span>
-              </h2>
-              {canAccess(currentUser, 'announcements') && (
-                <button
-                  type="button"
-                  onClick={() => setActiveModule('announcements')}
-                  className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  الكل
-                </button>
-              )}
-            </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {announcements.map((ann) => (
-                <div key={ann.id} className="py-3 first:pt-0 last:pb-0">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">{ann.title}</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">{ann.body}</p>
-                  <p className="text-[11px] text-slate-400 mt-1.5 tabular-nums">{ann.audience} · {ann.date}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">أحدث الإشعارات</h2>
+        <div className="lg:col-span-5 exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-display font-extrabold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
+              <Activity className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+              <span>آخر الأنشطة المباشرة</span>
+            </h2>
+            {canAccess(currentUser, 'announcements') && (
               <button
                 type="button"
-                onClick={() => setActiveModule('notifications')}
-                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                onClick={() => setActiveModule('announcements')}
+                className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
-                الصندوق
+                <Megaphone className="w-3.5 h-3.5" />
+                <span>الإعلانات</span>
               </button>
-            </div>
-            <div className="space-y-3">
-              {visibleNotifications.slice(0, 4).map((n) => (
-                <div key={n.id} className="pb-3 border-b border-slate-100 dark:border-slate-800 last:border-b-0 last:pb-0">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{n.title}</p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">{n.message}</p>
-                  <p className="text-[10px] text-slate-400 mt-1 tabular-nums">{n.createdAt}</p>
+            )}
+          </div>
+          <div className="space-y-3">
+            {activityFeed.map((item) => (
+              <div key={item.id} className="flex items-start gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800 last:border-b-0 last:pb-0">
+                <span
+                  className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                    item.tone === 'emerald'
+                      ? 'bg-emerald-500'
+                      : item.tone === 'blue'
+                        ? 'bg-blue-600'
+                        : 'bg-amber-500'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">{item.title}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{item.detail}</p>
                 </div>
-              ))}
-            </div>
+                <span dir="ltr" className="text-[10px] font-mono text-slate-400 shrink-0 tabular-nums">{item.time}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
+
+      {/* Student QR Card Preview for Student Accounts */}
+      {ownStudent && (
+        <div className="exec-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row items-center gap-6">
+          <QrCodeCanvas value={ownStudent.qrToken} size={132} alt={`بطاقة ${ownStudent.fullName}`} />
+          <div className="flex-1 text-center sm:text-right">
+            <p className="text-xs font-bold text-amber-700 dark:text-amber-400">بطاقة الطالب الذكية</p>
+            <h2 className="font-display font-extrabold text-xl text-slate-900 dark:text-white mt-1">
+              {ownStudent.fullName}
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+              {ownStudent.className} · شعبة {ownStudent.section} · الرقم #{ownStudent.code}
+            </p>
+            <p dir="ltr" className="text-xs font-mono text-slate-500 mt-2 text-center sm:text-right">
+              {ownStudent.qrToken}
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveModule('students_qr')}
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>فتح البطاقة للطباعة</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

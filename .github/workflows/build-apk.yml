@@ -1,4 +1,4 @@
-name: Build Derik School Android APK
+name: Build Dairak School Android APK
 
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
           npm install --legacy-peer-deps
           npm run build
 
-      - name: Configure Capacitor Android App
+      - name: Configure Capacitor Android App & Launcher Icon
         run: |
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
           npx cap init "مدرسة ديرك الخاصة" "com.shaban.derikschool" --web-dir=dist || true
@@ -42,14 +42,35 @@ jobs:
               appName: "مدرسة ديرك الخاصة",
               webDir: "dist",
               server: {
-                url: "https://github.io",
+                url: "https://ismaeilshabaanj85-art.github.io/dairk-school-app/",
                 cleartext: true
+              },
+              plugins: {
+                SplashScreen: {
+                  launchShowDuration: 1800,
+                  backgroundColor: "#0f172a",
+                  showSpinner: false
+                }
               }
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
           rm -rf android
           npx cap add android
+
+          # Replace all default Android launcher icons with official DAIRAK SCHOOL logo
+          if [ -f "public/logo.png" ]; then
+            find android/app/src/main/res -type f -name "ic_launcher*.webp" -delete
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                cp public/logo.png "$dir/ic_launcher.png"
+                cp public/logo.png "$dir/ic_launcher_round.png"
+                cp public/logo.png "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />|' "$MANIFEST"
 
@@ -59,7 +80,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload Derik School APK
+      - name: Upload Dairak School APK
         uses: actions/upload-artifact@v4
         with:
           name: Derik-Private-School-APK

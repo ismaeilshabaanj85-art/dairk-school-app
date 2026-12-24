@@ -1,10 +1,11 @@
 {
-  "appId": "com.derik.privateschool",
+  "appId": "com.shaban.derikschool",
   "appName": "مدرسة ديرك الخاصة",
   "webDir": "dist",
   "bundledWebRuntime": false,
   "server": {
-    "androidScheme": "https"
+    "url": "https://ismaeilshabaanj85-art.github.io/dairk-school-app/",
+    "cleartext": true
   },
   "plugins": {
     "SplashScreen": {

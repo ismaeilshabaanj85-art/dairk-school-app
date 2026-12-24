@@ -1,6 +1,8 @@
 import {
   AttendanceRecord,
   BehaviorRecord,
+  DirectMessage,
+  ExamScheduleItem,
   GradeRecord,
   HomeworkItem,
   ModuleKey,
@@ -9,6 +11,7 @@ import {
   PermissionState,
   SchoolNotification,
   StudentRecord,
+  StudyMaterial,
   TimetableSlot,
   UserAccount,
   UserRole,
@@ -18,69 +21,81 @@ export function buildDefaultPermissions(role: UserRole): ModulePermissions {
   if (role === 'principal') {
     return {
       dashboard: 'enabled',
-      users: 'enabled',
       students_qr: 'enabled',
       gate_scanner: 'enabled',
       grades: 'enabled',
+      exam_schedule: 'enabled',
       report_card: 'enabled',
       timetable: 'enabled',
       homework: 'enabled',
+      library: 'enabled',
       behavior: 'enabled',
       bus_routes: 'enabled',
       announcements: 'enabled',
-      accounting: 'enabled',
+      messages: 'enabled',
       notifications: 'enabled',
+      accounting: 'enabled',
+      users: 'enabled',
     };
   }
   if (role === 'supervisor') {
     return {
       dashboard: 'enabled',
-      users: 'locked',
       students_qr: 'enabled',
       gate_scanner: 'enabled',
       grades: 'enabled',
+      exam_schedule: 'enabled',
       report_card: 'readonly',
       timetable: 'enabled',
       homework: 'readonly',
+      library: 'enabled',
       behavior: 'enabled',
       bus_routes: 'enabled',
       announcements: 'enabled',
-      accounting: 'locked',
+      messages: 'enabled',
       notifications: 'enabled',
+      accounting: 'locked',
+      users: 'locked',
     };
   }
   if (role === 'teacher') {
     return {
       dashboard: 'enabled',
-      users: 'locked',
       students_qr: 'readonly',
       gate_scanner: 'locked',
       grades: 'enabled',
+      exam_schedule: 'enabled',
       report_card: 'readonly',
       timetable: 'readonly',
       homework: 'enabled',
+      library: 'enabled',
       behavior: 'enabled',
       bus_routes: 'readonly',
       announcements: 'readonly',
-      accounting: 'locked',
+      messages: 'enabled',
       notifications: 'enabled',
+      accounting: 'locked',
+      users: 'locked',
     };
   }
   // student / parent strictly isolated
   return {
     dashboard: 'enabled',
-    users: 'locked',
     students_qr: 'readonly',
     gate_scanner: 'locked',
     grades: 'readonly',
+    exam_schedule: 'readonly',
     report_card: 'readonly',
     timetable: 'readonly',
     homework: 'readonly',
+    library: 'readonly',
     behavior: 'readonly',
     bus_routes: 'readonly',
     announcements: 'readonly',
-    accounting: 'locked',
+    messages: 'enabled',
     notifications: 'enabled',
+    accounting: 'locked',
+    users: 'locked',
   };
 }
 
@@ -201,4 +216,77 @@ export function filterNotificationsForUser(
     if (user.role === 'principal' && !n.recipientStudentId) return true;
     return false;
   });
+}
+
+export function filterExamSchedulesForUser(
+  user: UserAccount,
+  exams: ExamScheduleItem[],
+  students: StudentRecord[]
+): ExamScheduleItem[] {
+  if (user.role === 'principal' || user.role === 'supervisor') return exams;
+  if (user.role === 'teacher') {
+    const classes = new Set(user.assignedClasses ?? []);
+    if (classes.size === 0) return [];
+    return exams.filter((e) => classes.has(e.className));
+  }
+  const ownStudent = students.find((s) => s.id === user.studentId);
+  return ownStudent ? exams.filter((e) => e.className === ownStudent.className) : [];
+}
+
+export function filterMaterialsForUser(
+  user: UserAccount,
+  materials: StudyMaterial[],
+  students: StudentRecord[]
+): StudyMaterial[] {
+  if (user.role === 'principal' || user.role === 'supervisor') return materials;
+  if (user.role === 'teacher') {
+    const classes = new Set(user.assignedClasses ?? []);
+    const subjects = new Set(user.assignedSubjects ?? []);
+    return materials.filter(
+      (m) => classes.has(m.className) && (subjects.size === 0 || subjects.has(m.subject))
+    );
+  }
+  const ownStudent = students.find((s) => s.id === user.studentId);
+  return ownStudent ? materials.filter((m) => m.className === ownStudent.className) : [];
+}
+
+export function filterMessagesForUser(
+  user: UserAccount,
+  messages: DirectMessage[]
+): DirectMessage[] {
+  if (user.role === 'principal' || user.role === 'supervisor') return messages;
+  if (user.role === 'teacher') {
+    const classes = new Set(user.assignedClasses ?? []);
+    return messages.filter((m) => classes.has(m.className) || m.senderId === user.id);
+  }
+  return messages.filter((m) => m.studentId === user.studentId);
+}
+
+export interface OverdueStudentSummary {
+  student: StudentRecord;
+  paidUsdEquivalent: number;
+  remainingUsd: number;
+}
+
+export function computeOverdueTuitionBalances(
+  students: StudentRecord[],
+  payments: PaymentRecord[],
+  exchangeRateSypPerUsd: number
+): OverdueStudentSummary[] {
+  const rate = exchangeRateSypPerUsd > 0 ? exchangeRateSypPerUsd : 10000;
+  return students
+    .map((student) => {
+      const stuPayments = payments.filter((p) => p.studentId === student.id);
+      const paidUsdEquivalent = stuPayments.reduce((sum, p) => {
+        return sum + (p.currency === 'USD' ? p.amount : p.amount / rate);
+      }, 0);
+      const remainingUsd = Math.max(0, Math.round((student.tuitionTotalUsd - paidUsdEquivalent) * 100) / 100);
+      return {
+        student,
+        paidUsdEquivalent: Math.round(paidUsdEquivalent * 100) / 100,
+        remainingUsd,
+      };
+    })
+    .filter((entry) => entry.remainingUsd > 0.01)
+    .sort((a, b) => b.remainingUsd - a.remainingUsd);
 }

@@ -12,12 +12,15 @@ import { UsersPermissionsView } from './components/UsersPermissionsView';
 import { StudentsQrView } from './components/StudentsQrView';
 import { GateScannerView } from './components/GateScannerView';
 import { GradesUploaderView } from './components/GradesUploaderView';
+import { ExamScheduleView } from './components/ExamScheduleView';
 import { ReportCardView } from './components/ReportCardView';
 import { TimetableView, HomeworkView } from './components/TimetableHomeworkView';
+import { LibraryView } from './components/LibraryView';
 import { BehaviorView, AnnouncementsView } from './components/BehaviorAnnouncementsView';
+import { BusRoutesView } from './components/BusRoutesView';
+import { MessagesView } from './components/MessagesView';
 import { AccountingView } from './components/AccountingView';
 import { NotificationsView } from './components/NotificationsView';
-import { BusRoutesView } from './components/BusRoutesView';
 import { ToastContainer } from './components/common/ToastContainer';
 
 const SchoolRouter: React.FC = () => {
@@ -49,6 +52,9 @@ const SchoolRouter: React.FC = () => {
     case 'grades':
       view = <GradesUploaderView />;
       break;
+    case 'exam_schedule':
+      view = <ExamScheduleView />;
+      break;
     case 'report_card':
       view = <ReportCardView />;
       break;
@@ -58,6 +64,9 @@ const SchoolRouter: React.FC = () => {
     case 'homework':
       view = <HomeworkView />;
       break;
+    case 'library':
+      view = <LibraryView />;
+      break;
     case 'behavior':
       view = <BehaviorView />;
       break;
@@ -66,6 +75,9 @@ const SchoolRouter: React.FC = () => {
       break;
     case 'announcements':
       view = <AnnouncementsView />;
+      break;
+    case 'messages':
+      view = <MessagesView />;
       break;
     case 'accounting':
       view = <AccountingView />;

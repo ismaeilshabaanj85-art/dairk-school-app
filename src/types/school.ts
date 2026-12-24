@@ -10,18 +10,21 @@ export type PermissionState = 'enabled' | 'readonly' | 'locked';
 
 export type ModuleKey =
   | 'dashboard'
-  | 'users'
   | 'students_qr'
   | 'gate_scanner'
   | 'grades'
+  | 'exam_schedule'
   | 'report_card'
   | 'timetable'
   | 'homework'
+  | 'library'
   | 'behavior'
   | 'bus_routes'
   | 'announcements'
+  | 'messages'
+  | 'notifications'
   | 'accounting'
-  | 'notifications';
+  | 'users';
 
 export type ModulePermissions = Record<ModuleKey, PermissionState>;
 
@@ -29,23 +32,32 @@ export interface ModuleMeta {
   key: ModuleKey;
   label: string;
   description: string;
-  group: 'إدارة النظام' | 'شؤون الطلاب والحضور' | 'الأكاديميات والدرجات' | 'الخدمات والمالية والتواصل';
+  group:
+    | 'لوحة القيادة'
+    | 'الطلاب والحضور الذكي'
+    | 'الشؤون الأكاديمية والعلامات'
+    | 'التواصل والسلوك والحافلات'
+    | 'المالية والأقساط'
+    | 'الحسابات والصلاحيات';
 }
 
 export const MODULE_LIST: ModuleMeta[] = [
-  { key: 'dashboard', label: 'لوحة القيادة الذكية', description: 'ملخص الأداء والمخططات التحليلية اليومية', group: 'إدارة النظام' },
-  { key: 'users', label: 'إدارة الحسابات والصلاحيات', description: 'إنشاء الحسابات وتحديد الصلاحيات التفصيلية', group: 'إدارة النظام' },
-  { key: 'students_qr', label: 'الطلاب وبطاقات QR', description: 'سجل الطلاب وتوليد وطباعة البطاقات الذكية', group: 'شؤون الطلاب والحضور' },
-  { key: 'gate_scanner', label: 'ماسح الحضور والباركود', description: 'مسح بطاقات البوابة وتنبيهات الواتساب الفورية', group: 'شؤون الطلاب والحضور' },
-  { key: 'behavior', label: 'السلوك ونقاط التميز', description: 'توثيق نقاط التميز والملاحظات السلوكية', group: 'شؤون الطلاب والحضور' },
-  { key: 'grades', label: 'رصد ورفع العلامات', description: 'الإدخال اليدوي واستيراد ملفات إكسل الذكي', group: 'الأكاديميات والدرجات' },
-  { key: 'report_card', label: 'الجلاء المدرسي الرسمي', description: 'كشف العلامات والترتيب القابل للطباعة A4', group: 'الأكاديميات والدرجات' },
-  { key: 'timetable', label: 'البرنامج الأسبوعي', description: 'جدول الحصص الأسبوعي حسب الصف والشعبة', group: 'الأكاديميات والدرجات' },
-  { key: 'homework', label: 'الواجبات والملفات', description: 'إدارة الواجبات المنزلية والمواد الدراسية', group: 'الأكاديميات والدرجات' },
-  { key: 'bus_routes', label: 'إدارة الحافلات والمسارات', description: 'خطوط النقل المدرسي والسائقون والمحطات', group: 'الخدمات والمالية والتواصل' },
-  { key: 'announcements', label: 'لوحة الإعلانات', description: 'التعاميم والإعلانات الرسمية للمدرسة', group: 'الخدمات والمالية والتواصل' },
-  { key: 'accounting', label: 'الأقساط والمحاسبة', description: 'رسوم الطلاب وإيصالات الدفع بعملتين SYP / USD', group: 'الخدمات والمالية والتواصل' },
-  { key: 'notifications', label: 'مركز الإشعارات', description: 'تنبيهات الحضور والعلامات الفورية', group: 'الخدمات والمالية والتواصل' },
+  { key: 'dashboard', label: 'لوحة القيادة الذكية', description: 'ملخص الأداء والمخططات ولوحة الشرف', group: 'لوحة القيادة' },
+  { key: 'students_qr', label: 'الطلاب وبطاقات QR', description: 'سجل الطلاب وتوليد وطباعة البطاقات الذكية A4', group: 'الطلاب والحضور الذكي' },
+  { key: 'gate_scanner', label: 'ماسح الحضور والباركود', description: 'مسح بطاقات البوابة وتنبيهات الواتساب الفورية', group: 'الطلاب والحضور الذكي' },
+  { key: 'grades', label: 'رصد ورفع العلامات', description: 'الإدخال اليدوي واستيراد ملفات إكسل الذكي', group: 'الشؤون الأكاديمية والعلامات' },
+  { key: 'exam_schedule', label: 'برنامج المذاكرات والامتحانات', description: 'جدولة ونشر الامتحانات وإرسال إشعارات تلقائية', group: 'الشؤون الأكاديمية والعلامات' },
+  { key: 'report_card', label: 'الجلاء المدرسي الرسمي', description: 'كشف العلامات والترتيب القابل للطباعة A4', group: 'الشؤون الأكاديمية والعلامات' },
+  { key: 'timetable', label: 'البرنامج الأسبوعي', description: 'جدول الحصص الأسبوعي حسب الصف والشعبة', group: 'الشؤون الأكاديمية والعلامات' },
+  { key: 'homework', label: 'الواجبات المنزلية', description: 'نشر ومتابعة الوظائف اليومية للطلاب', group: 'الشؤون الأكاديمية والعلامات' },
+  { key: 'library', label: 'المكتبة والملفات التعليمية', description: 'الملخصات وأوراق العمل والمراجع الرقمية', group: 'الشؤون الأكاديمية والعلامات' },
+  { key: 'behavior', label: 'السلوك ونقاط التميز', description: 'توثيق نقاط التميز والملاحظات السلوكية', group: 'التواصل والسلوك والحافلات' },
+  { key: 'bus_routes', label: 'إدارة الحافلات والمسارات', description: 'خطوط النقل المدرسي والسائقون والمحطات', group: 'التواصل والسلوك والحافلات' },
+  { key: 'announcements', label: 'لوحة الإعلانات', description: 'التعاميم والإعلانات الرسمية للمدرسة', group: 'التواصل والسلوك والحافلات' },
+  { key: 'messages', label: 'تواصل الإدارة وأولياء الأمور', description: 'مراسلات مباشرة معزولة لكل طالب وولي أمر', group: 'التواصل والسلوك والحافلات' },
+  { key: 'notifications', label: 'مركز الإشعارات', description: 'تنبيهات الحضور والعلامات والامتحانات الفورية', group: 'التواصل والسلوك والحافلات' },
+  { key: 'accounting', label: 'المالية والأقساط والرواتب', description: 'الأقساط بعملتين وإيصالات القبض والرواتب', group: 'المالية والأقساط' },
+  { key: 'users', label: 'إدارة الحسابات والصلاحيات', description: 'إنشاء الحسابات وتحديد الصلاحيات التفصيلية', group: 'الحسابات والصلاحيات' },
 ];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -232,6 +244,49 @@ export interface PaymentRecord {
   timestamp: number;
 }
 
+export type ExamKind = 'مذاكرة' | 'امتحان فصلي' | 'شفهي';
+
+export interface ExamScheduleItem {
+  id: string;
+  className: string;
+  section: string;
+  subject: string;
+  kind: ExamKind;
+  date: string; // YYYY-MM-DD
+  day: string;
+  timeRange: string;
+  room: string;
+  topics: string;
+  publishedBy: string;
+  timestamp: number;
+}
+
+export interface DirectMessage {
+  id: string;
+  studentId: string;
+  studentName: string;
+  className: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  body: string;
+  createdAt: string;
+  timestamp: number;
+}
+
+export interface PayrollRecord {
+  id: string;
+  staffName: string;
+  roleTitle: string;
+  month: string; // e.g. 2026-12
+  amount: number;
+  currency: CurrencyCode;
+  status: 'paid' | 'pending';
+  note?: string;
+  paidAt?: string;
+  timestamp: number;
+}
+
 export interface SchoolDatabase {
   meta: {
     schoolName: string;
@@ -245,6 +300,7 @@ export interface SchoolDatabase {
   students: Record<string, StudentRecord>;
   attendance: Record<string, AttendanceRecord>;
   grades: Record<string, GradeRecord>;
+  examSchedules: Record<string, ExamScheduleItem>;
   notifications: Record<string, SchoolNotification>;
   timetable: Record<string, TimetableSlot>;
   homework: Record<string, HomeworkItem>;
@@ -252,7 +308,9 @@ export interface SchoolDatabase {
   busRoutes: Record<string, BusRoute>;
   behavior: Record<string, BehaviorRecord>;
   announcements: Record<string, AnnouncementItem>;
+  directMessages: Record<string, DirectMessage>;
   payments: Record<string, PaymentRecord>;
+  payroll: Record<string, PayrollRecord>;
 }
 
 export interface PendingSyncOp {
