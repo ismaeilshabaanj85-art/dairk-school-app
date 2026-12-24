@@ -3,6 +3,7 @@ import {
   AnnouncementItem,
   AttendanceRecord,
   BehaviorRecord,
+  BusRoute,
   GradeRecord,
   HomeworkItem,
   ModuleKey,
@@ -10,9 +11,9 @@ import {
   SchoolDatabase,
   SchoolNotification,
   StudentRecord,
+  StudyMaterial,
   TimetableSlot,
   UserAccount,
-  UserRole,
 } from '../types/school';
 import { createSeedDatabase } from '../data/seedData';
 import {
@@ -26,7 +27,20 @@ import {
   writeSchoolNode,
 } from '../services/firebase';
 import { generateStudentQrToken, getNowTime, getTodayIso } from '../utils/arabicMatch';
-import { canAccess } from '../utils/permissions';
+import { buildDefaultPermissions, canAccess } from '../utils/permissions';
+import {
+  SignedSession,
+  clearFailedAttempts,
+  createSignedSession,
+  evaluateLoginLockout,
+  loadAttemptMap,
+  recordFailedAttemptInMap,
+  sanitizeText,
+  sanitizeUrl,
+  saveAttemptMap,
+  verifyPassword,
+  verifySignedSession,
+} from '../utils/security';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -35,6 +49,12 @@ export interface ToastMessage {
   title: string;
   description?: string;
   tone: 'success' | 'info' | 'warning' | 'error';
+}
+
+interface LoginResult {
+  ok: boolean;
+  error?: string;
+  lockedSeconds?: number;
 }
 
 interface SchoolContextValue {
@@ -49,9 +69,8 @@ interface SchoolContextValue {
   toasts: ToastMessage[];
   pushToast: (title: string, description?: string, tone?: ToastMessage['tone']) => void;
   dismissToast: (id: string) => void;
-  // Auth
-  loginWithCredentials: (username: string, password: string) => { ok: boolean; error?: string };
-  loginAsRoleDemo: (role: UserRole) => void;
+  // Hardened Auth (No demo role switcher!)
+  loginWithCredentials: (username: string, password: string) => Promise<LoginResult>;
   logout: () => void;
   // CRUD Mutations
   upsertUser: (user: UserAccount) => Promise<void>;
@@ -66,6 +85,10 @@ interface SchoolContextValue {
   deleteTimetableSlot: (slotId: string) => Promise<void>;
   addHomework: (item: Omit<HomeworkItem, 'id' | 'createdAt'>) => Promise<void>;
   deleteHomework: (id: string) => Promise<void>;
+  addStudyMaterial: (item: Omit<StudyMaterial, 'id' | 'createdAt'>) => Promise<void>;
+  deleteStudyMaterial: (id: string) => Promise<void>;
+  addBusRoute: (route: Omit<BusRoute, 'id'>) => Promise<void>;
+  deleteBusRoute: (id: string) => Promise<void>;
   addBehaviorRecord: (item: Omit<BehaviorRecord, 'id'>) => Promise<void>;
   addAnnouncement: (item: Omit<AnnouncementItem, 'id' | 'timestamp' | 'date'>) => Promise<void>;
   recordPayment: (item: Omit<PaymentRecord, 'id' | 'timestamp' | 'receiptNo'>) => Promise<PaymentRecord>;
@@ -74,24 +97,79 @@ interface SchoolContextValue {
 
 const SchoolContext = createContext<SchoolContextValue | null>(null);
 
-const USER_SESSION_KEY = 'derik_school_active_user_id_v1';
-const THEME_KEY_PREFIX = 'derik_school_theme_';
+const SESSION_KEY = 'dairak_signed_session_v2';
+const LEGACY_USER_SESSION_KEY = 'derik_school_active_user_id_v1';
+const THEME_KEY_PREFIX = 'dairak_theme_';
 
 function ensureDbShape(raw: Partial<SchoolDatabase> | null, fallback: SchoolDatabase): SchoolDatabase {
-  if (!raw) return fallback;
+  const mergedUsers: Record<string, UserAccount> = {};
+  const sourceUsers = raw?.users ?? {};
+
+  // Strip any legacy plaintext password fields if encountered from prior RTDB state
+  for (const [id, u] of Object.entries(sourceUsers)) {
+    if (!u || typeof u !== 'object') continue;
+    const legacy = u as UserAccount & { password?: string };
+    // Skip legacy unhashed demo admin account — replaced by hashed 'dairak' super admin
+    if (legacy.username === 'admin' && !legacy.passwordHash) continue;
+    if (!legacy.passwordHash) continue;
+    mergedUsers[id] = {
+      id: legacy.id || id,
+      username: sanitizeText(legacy.username, 64),
+      passwordHash: legacy.passwordHash,
+      fullName: sanitizeText(legacy.fullName, 120),
+      role: legacy.role,
+      title: sanitizeText(legacy.title, 120),
+      phone: legacy.phone ? sanitizeText(legacy.phone, 32) : undefined,
+      active: legacy.active !== false,
+      permissions: { ...buildDefaultPermissions(legacy.role), ...(legacy.permissions ?? {}) },
+      assignedClasses: legacy.assignedClasses,
+      assignedSubjects: legacy.assignedSubjects,
+      studentId: legacy.studentId,
+      createdAt: legacy.createdAt ?? getTodayIso(),
+    };
+  }
+
+  // Always guarantee Super Admin 'dairak' account exists with hashed credentials
+  const hasDairak = Object.values(mergedUsers).some((u) => u.username.toLowerCase() === 'dairak');
+  if (!hasDairak) {
+    mergedUsers['u-super-dairak'] = fallback.users['u-super-dairak'];
+  }
+
+  // Ensure every student record has valid DAIRAK-STU- prefix or existing qrToken
+  const students = raw?.students && Object.keys(raw.students).length > 0 ? raw.students : fallback.students;
+  const normalizedStudents: Record<string, StudentRecord> = {};
+  for (const [id, s] of Object.entries(students)) {
+    normalizedStudents[id] = {
+      ...s,
+      qrToken: s.qrToken && s.qrToken.startsWith('DAIRAK-STU-') ? s.qrToken : generateStudentQrToken(s.code),
+    };
+  }
+
   return {
-    meta: { ...fallback.meta, ...(raw.meta ?? {}) },
-    users: raw.users && Object.keys(raw.users).length > 0 ? raw.users : fallback.users,
-    students: raw.students ?? fallback.students,
-    attendance: raw.attendance ?? {},
-    grades: raw.grades ?? {},
-    notifications: raw.notifications ?? {},
-    timetable: raw.timetable ?? fallback.timetable,
-    homework: raw.homework ?? {},
-    behavior: raw.behavior ?? {},
-    announcements: raw.announcements ?? {},
-    payments: raw.payments ?? {},
+    meta: { ...fallback.meta, ...(raw?.meta ?? {}), schoolNameEn: 'DAIRAK SCHOOL' },
+    users: Object.keys(mergedUsers).length > 0 ? mergedUsers : fallback.users,
+    students: normalizedStudents,
+    attendance: raw?.attendance ?? {},
+    grades: raw?.grades ?? {},
+    notifications: raw?.notifications ?? {},
+    timetable: raw?.timetable ?? fallback.timetable,
+    homework: raw?.homework ?? fallback.homework,
+    studyMaterials: raw?.studyMaterials ?? fallback.studyMaterials,
+    busRoutes: raw?.busRoutes ?? fallback.busRoutes,
+    behavior: raw?.behavior ?? {},
+    announcements: raw?.announcements ?? fallback.announcements,
+    payments: raw?.payments ?? {},
   };
+}
+
+function readStoredSession(): SignedSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SignedSession;
+  } catch {
+    return null;
+  }
 }
 
 export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -101,14 +179,16 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return ensureDbShape(cached, seed);
   });
 
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
+  // Clean up legacy unsigned session key if present
+  useEffect(() => {
     try {
-      return localStorage.getItem(USER_SESSION_KEY);
+      localStorage.removeItem(LEGACY_USER_SESSION_KEY);
     } catch {
-      return null;
+      // ignore
     }
-  });
+  }, []);
 
+  const [sessionState, setSessionState] = useState<SignedSession | null>(() => readStoredSession());
   const [activeModule, setActiveModuleState] = useState<ModuleKey>('dashboard');
   const [syncStatus, setSyncStatus] = useState<'connected' | 'offline' | 'syncing'>(
     typeof navigator !== 'undefined' && navigator.onLine ? 'syncing' : 'offline'
@@ -116,8 +196,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [pendingCount, setPendingCount] = useState<number>(() => loadPendingOps().length);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  const currentUser = useMemo<UserAccount | null>(() => {
+    if (!sessionState) return null;
+    const found = db.users[sessionState.userId];
+    return found && found.active ? found : null;
+  }, [sessionState, db.users]);
+
   // Per-user persisted theme
-  const themeStorageKey = `${THEME_KEY_PREFIX}${currentUserId ?? 'global'}`;
+  const themeStorageKey = `${THEME_KEY_PREFIX}${currentUser?.id ?? 'global'}`;
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem(`${THEME_KEY_PREFIX}global`);
@@ -172,12 +258,62 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Save offline cache whenever db changes
+  const forceKillSession = useCallback(
+    (message?: string) => {
+      setSessionState(null);
+      setActiveModuleState('dashboard');
+      try {
+        localStorage.removeItem(SESSION_KEY);
+      } catch {
+        // ignore
+      }
+      if (message) {
+        pushToast('تنبيه أمني', message, 'error');
+      }
+    },
+    [pushToast]
+  );
+
+  // Session Integrity & Role-Tamper Guard (runs on mount, storage mutation, and interval)
+  useEffect(() => {
+    let active = true;
+    const validate = async () => {
+      const stored = readStoredSession();
+      if (!stored && !sessionState) return;
+      if (!stored && sessionState) {
+        if (active) forceKillSession();
+        return;
+      }
+      if (stored) {
+        const authUser = db.users[stored.userId];
+        const result = await verifySignedSession(stored, authUser);
+        if (!result.valid && active) {
+          forceKillSession('تم إنهاء الجلسة تلقائياً لحماية الحساب من أي تعديل غير مصرّح.');
+        }
+      }
+    };
+
+    validate();
+    const timer = setInterval(validate, 3000);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_KEY || e.key === null) {
+        validate();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [db.users, sessionState, forceKillSession]);
+
+  // Persist sanitized offline cache
   useEffect(() => {
     saveCachedDatabase(db);
   }, [db]);
 
-  // Live Firebase RTDB subscription & auto-seed if empty
+  // Live Firebase RTDB subscription & auto-seed/migration if empty or legacy
   useEffect(() => {
     let mounted = true;
     seedDatabaseIfEmpty(seed).catch(() => {});
@@ -191,6 +327,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             saveCachedDatabase(next);
             return next;
           });
+          // Guarantee hashed Super Admin 'dairak' is synced under /derik_school/users
+          const remoteUsers = remote.users ?? {};
+          const hasRemoteDairak = Object.values(remoteUsers).some(
+            (u) => u && u.username?.toLowerCase() === 'dairak' && (u as UserAccount).passwordHash
+          );
+          if (!hasRemoteDairak) {
+            writeSchoolNode('users/u-super-dairak', seed.users['u-super-dairak']).catch(() => {});
+          }
         }
       },
       (status) => {
@@ -218,7 +362,6 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
-    // Flush any queued offline operations on boot if online
     if (typeof navigator !== 'undefined' && navigator.onLine && loadPendingOps().length > 0) {
       handleOnline();
     }
@@ -231,13 +374,6 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [seed, pushToast]);
 
-  const currentUser = useMemo<UserAccount | null>(() => {
-    if (!currentUserId) return null;
-    const found = db.users[currentUserId];
-    return found && found.active ? found : null;
-  }, [currentUserId, db.users]);
-
-  // Ensure activeModule stays permitted when switching accounts
   const setActiveModule = useCallback(
     (mod: ModuleKey) => {
       if (currentUser && !canAccess(currentUser, mod)) {
@@ -256,58 +392,61 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [currentUser, activeModule]);
 
   const loginWithCredentials = useCallback(
-    (username: string, password: string) => {
-      const cleanUser = username.trim().toLowerCase();
-      const users = Object.values(db.users);
-      const match = users.find((u) => u.username.toLowerCase() === cleanUser && u.password === password);
-      if (!match) {
-        return { ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة.' };
+    async (username: string, password: string): Promise<LoginResult> => {
+      const cleanUser = sanitizeText(username, 64).toLowerCase();
+      const attemptMap = loadAttemptMap();
+      const lockState = evaluateLoginLockout(attemptMap, cleanUser);
+
+      if (lockState.locked) {
+        return {
+          ok: false,
+          error: 'تم قفل تسجيل الدخول مؤقتاً بسبب تكرار المحاولات الخاطئة.',
+          lockedSeconds: lockState.remainingSeconds,
+        };
       }
+
+      const match = Object.values(db.users).find((u) => u.username.toLowerCase() === cleanUser);
+      const valid = match ? await verifyPassword(password, match.passwordHash) : false;
+
+      if (!match || !valid) {
+        const nextMap = recordFailedAttemptInMap(attemptMap, cleanUser);
+        saveAttemptMap(nextMap);
+        const updatedState = evaluateLoginLockout(nextMap, cleanUser);
+        if (updatedState.locked) {
+          return {
+            ok: false,
+            error: 'تجاوزت الحد المسموح من المحاولات. تم قفل الدخول لمدة 5 دقائق.',
+            lockedSeconds: updatedState.remainingSeconds,
+          };
+        }
+        return {
+          ok: false,
+          error: `بيانات الدخول غير صحيحة. المحاولات المتبقية قبل القفل المؤقت: ${updatedState.attemptsLeft}.`,
+        };
+      }
+
       if (!match.active) {
-        return { ok: false, error: 'هذا الحساب موقوف مؤقتاً من قِبل الإدارة.' };
+        return { ok: false, error: 'هذا الحساب موقوف من قِبل الإدارة.' };
       }
-      setCurrentUserId(match.id);
+
+      clearFailedAttempts(cleanUser);
+      const signed = await createSignedSession(match);
+      setSessionState(signed);
       setActiveModuleState('dashboard');
       try {
-        localStorage.setItem(USER_SESSION_KEY, match.id);
+        localStorage.setItem(SESSION_KEY, JSON.stringify(signed));
       } catch {
         // ignore
       }
-      pushToast(`مرحباً ${match.fullName}`, `تم تسجيل الدخول بصفة ${match.title}.`, 'success');
+      pushToast(`مرحباً ${match.fullName}`, `تم تسجيل الدخول الآمن بصفة ${match.title}.`, 'success');
       return { ok: true };
     },
     [db.users, pushToast]
   );
 
-  const loginAsRoleDemo = useCallback(
-    (role: UserRole) => {
-      const users = Object.values(db.users).filter((u) => u.active && u.role === role);
-      const target = users[0];
-      if (!target) {
-        pushToast('تعذر الدخول التجريبي', 'لم يتم العثور على حساب نشط لهذا الدور.', 'error');
-        return;
-      }
-      setCurrentUserId(target.id);
-      setActiveModuleState('dashboard');
-      try {
-        localStorage.setItem(USER_SESSION_KEY, target.id);
-      } catch {
-        // ignore
-      }
-      pushToast(`مرحباً ${target.fullName}`, `تم تفعيل وضع العرض المعزول (${target.title}).`, 'info');
-    },
-    [db.users, pushToast]
-  );
-
   const logout = useCallback(() => {
-    setCurrentUserId(null);
-    setActiveModuleState('dashboard');
-    try {
-      localStorage.removeItem(USER_SESSION_KEY);
-    } catch {
-      // ignore
-    }
-  }, []);
+    forceKillSession();
+  }, [forceKillSession]);
 
   const syncWrite = useCallback(async (path: string, value: unknown) => {
     const result = await writeSchoolNode(path, value);
@@ -322,19 +461,27 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const upsertUser = useCallback(
-    async (user: UserAccount) => {
-      setDb((prev) => ({
-        ...prev,
-        users: { ...prev.users, [user.id]: user },
-      }));
+    async (rawUser: UserAccount) => {
+      const user: UserAccount = {
+        ...rawUser,
+        username: sanitizeText(rawUser.username, 64),
+        fullName: sanitizeText(rawUser.fullName, 120),
+        title: sanitizeText(rawUser.title, 120),
+        phone: rawUser.phone ? sanitizeText(rawUser.phone, 32) : undefined,
+      };
+      setDb((prev) => ({ ...prev, users: { ...prev.users, [user.id]: user } }));
       await syncWrite(`users/${user.id}`, user);
-      pushToast('تم حفظ الحساب والصلاحيات', `حساب "${user.fullName}" جاهز ومحدّث.`, 'success');
+      pushToast('تم حفظ الحساب والصلاحيات', `حساب "${user.fullName}" جاهز ومشفّر.`, 'success');
     },
     [syncWrite, pushToast]
   );
 
   const deleteUser = useCallback(
     async (userId: string) => {
+      if (db.users[userId]?.username.toLowerCase() === 'dairak') {
+        pushToast('محمي', 'لا يمكن حذف حساب المدير العام الأساسي.', 'warning');
+        return;
+      }
       setDb((prev) => {
         const nextUsers = { ...prev.users };
         delete nextUsers[userId];
@@ -343,19 +490,22 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       await syncRemove(`users/${userId}`);
       pushToast('تم حذف الحساب', 'تمت إزالة الحساب من قاعدة البيانات.', 'info');
     },
-    [syncRemove, pushToast]
+    [db.users, syncRemove, pushToast]
   );
 
   const upsertStudent = useCallback(
     async (studentInput: Omit<StudentRecord, 'qrToken'> & { qrToken?: string }) => {
+      const cleanCode = sanitizeText(studentInput.code, 32);
       const student: StudentRecord = {
         ...studentInput,
-        qrToken: studentInput.qrToken || generateStudentQrToken(studentInput.code),
+        code: cleanCode,
+        fullName: sanitizeText(studentInput.fullName, 120),
+        parentName: sanitizeText(studentInput.parentName, 120),
+        parentPhone: sanitizeText(studentInput.parentPhone, 32),
+        section: sanitizeText(studentInput.section, 16),
+        qrToken: studentInput.qrToken || generateStudentQrToken(cleanCode),
       };
-      setDb((prev) => ({
-        ...prev,
-        students: { ...prev.students, [student.id]: student },
-      }));
+      setDb((prev) => ({ ...prev, students: { ...prev.students, [student.id]: student } }));
       await syncWrite(`students/${student.id}`, student);
       pushToast('تم حفظ بيانات الطالب', `تم توليد رمز QR الذكي للطالب ${student.fullName}.`, 'success');
       return student;
@@ -368,15 +518,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const notif: SchoolNotification = {
         ...notifInput,
+        title: sanitizeText(notifInput.title, 140),
+        message: sanitizeText(notifInput.message, 600),
         id,
         createdAt: `${getTodayIso()} ${getNowTime()}`,
         timestamp: Date.now(),
         readBy: [],
       };
-      setDb((prev) => ({
-        ...prev,
-        notifications: { ...prev.notifications, [id]: notif },
-      }));
+      setDb((prev) => ({ ...prev, notifications: { ...prev.notifications, [id]: notif } }));
       await syncWrite(`notifications/${id}`, notif);
     },
     [syncWrite]
@@ -387,13 +536,11 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const record: AttendanceRecord = {
         ...input,
+        note: input.note ? sanitizeText(input.note, 200) : undefined,
         id,
         timestamp: Date.now(),
       };
-      setDb((prev) => ({
-        ...prev,
-        attendance: { ...prev.attendance, [id]: record },
-      }));
+      setDb((prev) => ({ ...prev, attendance: { ...prev.attendance, [id]: record } }));
       await syncWrite(`attendance/${id}`, record);
 
       const statusLabel =
@@ -430,7 +577,12 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       items.forEach((item, idx) => {
         const id = `g-${now}-${idx}`;
-        const record: GradeRecord = { ...item, id, timestamp: now + idx };
+        const record: GradeRecord = {
+          ...item,
+          subject: sanitizeText(item.subject, 80),
+          id,
+          timestamp: now + idx,
+        };
         created[id] = record;
 
         const nid = `notif-${now}-${idx}`;
@@ -438,8 +590,8 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         notifUpdates[nid] = {
           id: nid,
           recipientStudentId: item.studentId,
-          title: `علامة جديدة — ${item.subject} (${typeLabel})`,
-          message: `تم رصد علامة ${item.score} من ${item.maxScore} للطالب/ة ${item.studentName} في مادة ${item.subject}.`,
+          title: `علامة جديدة — ${record.subject} (${typeLabel})`,
+          message: `تم رصد علامة ${item.score} من ${item.maxScore} للطالب/ة ${item.studentName} في مادة ${record.subject}.`,
           category: 'grade',
           createdAt: `${getTodayIso()} ${getNowTime()}`,
           timestamp: now + idx,
@@ -476,10 +628,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!target) return;
       const readBy = Array.from(new Set([...(target.readBy ?? []), currentUser.id]));
       const updated = { ...target, readBy };
-      setDb((prev) => ({
-        ...prev,
-        notifications: { ...prev.notifications, [notifId]: updated },
-      }));
+      setDb((prev) => ({ ...prev, notifications: { ...prev.notifications, [notifId]: updated } }));
       await syncWrite(`notifications/${notifId}`, updated);
     },
     [currentUser, db.notifications, syncWrite]
@@ -505,7 +654,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addTimetableSlot = useCallback(
     async (slot: Omit<TimetableSlot, 'id'>) => {
       const id = `tt-${Date.now()}`;
-      const record: TimetableSlot = { ...slot, id };
+      const record: TimetableSlot = { ...slot, room: sanitizeText(slot.room, 40), id };
       setDb((prev) => ({ ...prev, timetable: { ...prev.timetable, [id]: record } }));
       await syncWrite(`timetable/${id}`, record);
       pushToast('تم إضافة الحصة', `${slot.subject} · ${slot.day} الحصة ${slot.period}`, 'success');
@@ -528,7 +677,14 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addHomework = useCallback(
     async (item: Omit<HomeworkItem, 'id' | 'createdAt'>) => {
       const id = `hw-${Date.now()}`;
-      const record: HomeworkItem = { ...item, id, createdAt: getTodayIso() };
+      const record: HomeworkItem = {
+        ...item,
+        title: sanitizeText(item.title, 150),
+        description: sanitizeText(item.description, 800),
+        attachmentUrl: item.attachmentUrl ? sanitizeUrl(item.attachmentUrl) : undefined,
+        id,
+        createdAt: getTodayIso(),
+      };
       setDb((prev) => ({ ...prev, homework: { ...prev.homework, [id]: record } }));
       await syncWrite(`homework/${id}`, record);
       pushToast('تم نشر الواجب المنزلي', `${item.subject} — ${item.className}`, 'success');
@@ -548,10 +704,75 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [syncRemove]
   );
 
+  const addStudyMaterial = useCallback(
+    async (item: Omit<StudyMaterial, 'id' | 'createdAt'>) => {
+      const cleanUrl = sanitizeUrl(item.url);
+      if (!cleanUrl) {
+        pushToast('رابط غير صالح', 'يجب أن يبدأ الرابط بـ https:// أو http://', 'warning');
+        return;
+      }
+      const id = `mat-${Date.now()}`;
+      const record: StudyMaterial = {
+        ...item,
+        title: sanitizeText(item.title, 150),
+        url: cleanUrl,
+        id,
+        createdAt: getTodayIso(),
+      };
+      setDb((prev) => ({ ...prev, studyMaterials: { ...prev.studyMaterials, [id]: record } }));
+      await syncWrite(`studyMaterials/${id}`, record);
+      pushToast('تم إضافة الملف الدراسي', record.title, 'success');
+    },
+    [syncWrite, pushToast]
+  );
+
+  const deleteStudyMaterial = useCallback(
+    async (id: string) => {
+      setDb((prev) => {
+        const next = { ...prev.studyMaterials };
+        delete next[id];
+        return { ...prev, studyMaterials: next };
+      });
+      await syncRemove(`studyMaterials/${id}`);
+    },
+    [syncRemove]
+  );
+
+  const addBusRoute = useCallback(
+    async (route: Omit<BusRoute, 'id'>) => {
+      const id = `bus-${Date.now()}`;
+      const record: BusRoute = {
+        ...route,
+        routeName: sanitizeText(route.routeName, 120),
+        busCode: sanitizeText(route.busCode, 24),
+        driverName: sanitizeText(route.driverName, 100),
+        driverPhone: sanitizeText(route.driverPhone, 32),
+        stops: route.stops.map((s) => sanitizeText(s, 80)).filter(Boolean),
+        id,
+      };
+      setDb((prev) => ({ ...prev, busRoutes: { ...prev.busRoutes, [id]: record } }));
+      await syncWrite(`busRoutes/${id}`, record);
+      pushToast('تم إضافة مسار الحافلة', record.routeName, 'success');
+    },
+    [syncWrite, pushToast]
+  );
+
+  const deleteBusRoute = useCallback(
+    async (id: string) => {
+      setDb((prev) => {
+        const next = { ...prev.busRoutes };
+        delete next[id];
+        return { ...prev, busRoutes: next };
+      });
+      await syncRemove(`busRoutes/${id}`);
+    },
+    [syncRemove]
+  );
+
   const addBehaviorRecord = useCallback(
     async (item: Omit<BehaviorRecord, 'id'>) => {
       const id = `bh-${Date.now()}`;
-      const record: BehaviorRecord = { ...item, id };
+      const record: BehaviorRecord = { ...item, reason: sanitizeText(item.reason, 400), id };
       const student = db.students[item.studentId];
       const updatedStudent = student
         ? {
@@ -578,7 +799,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       await addNotification({
         recipientStudentId: item.studentId,
         title: item.type === 'positive' ? 'مكافأة نقاط تميز جديدة' : 'ملاحظة سلوكية',
-        message: `${item.reason} (${item.type === 'positive' ? `+${Math.abs(item.points)}` : `-${Math.abs(item.points)}`} نقطة).`,
+        message: `${record.reason} (${item.type === 'positive' ? `+${Math.abs(item.points)}` : `-${Math.abs(item.points)}`} نقطة).`,
         category: 'behavior',
       });
 
@@ -596,22 +817,21 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const id = `ann-${Date.now()}`;
       const record: AnnouncementItem = {
         ...item,
+        title: sanitizeText(item.title, 150),
+        body: sanitizeText(item.body, 1000),
         id,
         date: getTodayIso(),
         timestamp: Date.now(),
       };
-      setDb((prev) => ({
-        ...prev,
-        announcements: { ...prev.announcements, [id]: record },
-      }));
+      setDb((prev) => ({ ...prev, announcements: { ...prev.announcements, [id]: record } }));
       await syncWrite(`announcements/${id}`, record);
       await addNotification({
         recipientRole: 'all',
-        title: `إعلان مدرسي: ${item.title}`,
-        message: item.body,
+        title: `إعلان مدرسي: ${record.title}`,
+        message: record.body,
         category: 'announcement',
       });
-      pushToast('تم نشر الإعلان الرسمي', item.title, 'success');
+      pushToast('تم نشر الإعلان الرسمي', record.title, 'success');
     },
     [syncWrite, addNotification, pushToast]
   );
@@ -623,6 +843,7 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const receiptNo = `DRK-2026-${existingCount}`;
       const record: PaymentRecord = {
         ...item,
+        description: sanitizeText(item.description, 300),
         id,
         receiptNo,
         timestamp: Date.now(),
@@ -645,40 +866,47 @@ export const SchoolProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [db.meta, syncWrite, pushToast]
   );
 
-  const value: SchoolContextValue = {
-    db,
-    currentUser,
-    activeModule,
-    setActiveModule,
-    theme,
-    toggleTheme,
-    syncStatus,
-    pendingCount,
-    toasts,
-    pushToast,
-    dismissToast,
-    loginWithCredentials,
-    loginAsRoleDemo,
-    logout,
-    upsertUser,
-    deleteUser,
-    upsertStudent,
-    logAttendance,
-    saveGradesBatch,
-    addNotification,
-    markNotificationRead,
-    markAllNotificationsRead,
-    addTimetableSlot,
-    deleteTimetableSlot,
-    addHomework,
-    deleteHomework,
-    addBehaviorRecord,
-    addAnnouncement,
-    recordPayment,
-    updateSchoolMeta,
-  };
-
-  return <SchoolContext.Provider value={value}>{children}</SchoolContext.Provider>;
+  return (
+    <SchoolContext.Provider
+      value={{
+        db,
+        currentUser,
+        activeModule,
+        setActiveModule,
+        theme,
+        toggleTheme,
+        syncStatus,
+        pendingCount,
+        toasts,
+        pushToast,
+        dismissToast,
+        loginWithCredentials,
+        logout,
+        upsertUser,
+        deleteUser,
+        upsertStudent,
+        logAttendance,
+        saveGradesBatch,
+        addNotification,
+        markNotificationRead,
+        markAllNotificationsRead,
+        addTimetableSlot,
+        deleteTimetableSlot,
+        addHomework,
+        deleteHomework,
+        addStudyMaterial,
+        deleteStudyMaterial,
+        addBusRoute,
+        deleteBusRoute,
+        addBehaviorRecord,
+        addAnnouncement,
+        recordPayment,
+        updateSchoolMeta,
+      }}
+    >
+      {children}
+    </SchoolContext.Provider>
+  );
 };
 
 export function useSchool(): SchoolContextValue {

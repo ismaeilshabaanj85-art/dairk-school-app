@@ -79,12 +79,12 @@ test('matchStudentByArabicName resolves spelling variations accurately', () => {
 
 test('QR token generation and verification detects valid vs tampered tokens', () => {
   const token = generateStudentQrToken('1001');
-  assert.ok(token.startsWith('DERIK-STU-1001-'));
+  assert.ok(token.startsWith('DAIRAK-STU-1001-'));
 
   const validParsed = parseStudentQrToken(token);
   assert.deepEqual(validParsed, { code: '1001', validSignature: true });
 
-  const tamperedParsed = parseStudentQrToken('DERIK-STU-1001-DEADBEEF');
+  const tamperedParsed = parseStudentQrToken('DAIRAK-STU-1001-DEADBEEF');
   assert.equal(tamperedParsed?.code, '1001');
   assert.equal(tamperedParsed?.validSignature, false);
 });
@@ -127,16 +127,16 @@ test('computeStudentReport computes weighted averages, GPA, and class rank', () 
 
 test('strict role isolation prevents unauthorized access to students, grades, and accounting', () => {
   const supervisor: UserAccount = {
-    id: 'u-sup', username: 'sup', password: '123', fullName: 'موجّه', role: 'supervisor', title: 'موجّه', active: true,
+    id: 'u-sup', username: 'sup', passwordHash: 'salt$hash', fullName: 'موجّه', role: 'supervisor', title: 'موجّه', active: true,
     permissions: buildDefaultPermissions('supervisor'), createdAt: '2026-01-01',
   };
   const teacher: UserAccount = {
-    id: 'u-tch', username: 'tch', password: '123', fullName: 'مدرّس', role: 'teacher', title: 'مدرّس', active: true,
+    id: 'u-tch', username: 'tch', passwordHash: 'salt$hash', fullName: 'مدرّس', role: 'teacher', title: 'مدرّس', active: true,
     assignedClasses: ['البكالوريا العلمي'], assignedSubjects: ['الفيزياء'],
     permissions: buildDefaultPermissions('teacher'), createdAt: '2026-01-01',
   };
   const studentUser: UserAccount = {
-    id: 'u-stu', username: 'stu', password: '123', fullName: 'أحمد', role: 'student', title: 'طالب', active: true,
+    id: 'u-stu', username: 'stu', passwordHash: 'salt$hash', fullName: 'أحمد', role: 'student', title: 'طالب', active: true,
     studentId: 'stu-1', permissions: buildDefaultPermissions('student'), createdAt: '2026-01-01',
   };
 

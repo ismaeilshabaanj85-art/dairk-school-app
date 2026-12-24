@@ -1,8 +1,6 @@
 import { SchoolDatabase } from '../types/school';
 import { generateStudentQrToken, getTodayIso } from '../utils/arabicMatch';
 import { buildDefaultPermissions } from '../utils/permissions';
-import principalAvatar from '../assets/images/avatar_principal_1798112790803.jpg';
-import girlAvatar from '../assets/images/avatar_student_girl_1798112792755.jpg';
 
 export const SCHOOL_CLASSES = ['التاسع الأساسي', 'العاشر الثانوي', 'البكالوريا العلمي'] as const;
 export const SCHOOL_SUBJECTS = [
@@ -14,20 +12,32 @@ export const SCHOOL_SUBJECTS = [
   'العلوم العامة',
 ] as const;
 
+/**
+ * Pre-computed salted SHA-256 hashes (salt$hexDigest).
+ * Zero plaintext passwords are ever stored in source code, localStorage, or Firebase.
+ */
+const SUPER_ADMIN_HASH =
+  'drk-sa-2026-x9k$83ee5dacee6f2471e15f567b29507f506658cdb3cb36b288fa4f7f130d00c638';
+const SUPERVISOR_HASH =
+  'drk-sp-2026-m4p$a562bbf54a1992d8e2c23da0cb7588528cbe1f1886b01a4201b755a1a70a21d0';
+const TEACHER_HASH =
+  'drk-tc-2026-q7w$79e3b329a9688eede2cb2733871577665e8221829cd416fa7ba08d71de161786';
+const STUDENT_HASH =
+  'drk-st-2026-z2v$6358e84a77038fc3c4a99e9ca73520029f703f3a23b4b4b9ef20457746c2daf7';
+
 export function createSeedDatabase(): SchoolDatabase {
   const today = getTodayIso();
   const now = Date.now();
 
   const users: SchoolDatabase['users'] = {
-    'u-principal': {
-      id: 'u-principal',
-      username: 'admin',
-      password: '123',
-      fullName: 'أ. عبد الرحمن الحسن',
+    'u-super-dairak': {
+      id: 'u-super-dairak',
+      username: 'dairak',
+      passwordHash: SUPER_ADMIN_HASH,
+      fullName: 'إدارة مدرسة ديرك الخاصة',
       role: 'principal',
       title: 'المدير العام',
       phone: '0944001100',
-      avatarUrl: principalAvatar,
       active: true,
       permissions: buildDefaultPermissions('principal'),
       createdAt: '2026-09-01',
@@ -35,7 +45,7 @@ export function createSeedDatabase(): SchoolDatabase {
     'u-supervisor': {
       id: 'u-supervisor',
       username: 'supervisor',
-      password: '123',
+      passwordHash: SUPERVISOR_HASH,
       fullName: 'أ. خالد محمود سعيد',
       role: 'supervisor',
       title: 'الموجّه التربوي العام',
@@ -47,7 +57,7 @@ export function createSeedDatabase(): SchoolDatabase {
     'u-teacher-1': {
       id: 'u-teacher-1',
       username: 'teacher',
-      password: '123',
+      passwordHash: TEACHER_HASH,
       fullName: 'أ. سامر يوسف العلي',
       role: 'teacher',
       title: 'مدرّس الرياضيات والفيزياء',
@@ -58,45 +68,16 @@ export function createSeedDatabase(): SchoolDatabase {
       permissions: buildDefaultPermissions('teacher'),
       createdAt: '2026-09-01',
     },
-    'u-teacher-2': {
-      id: 'u-teacher-2',
-      username: 'teacher2',
-      password: '123',
-      fullName: 'أ. ريم عبد الله حسين',
-      role: 'teacher',
-      title: 'مدرّسة اللغة العربية والإنكليزية',
-      phone: '0944004400',
-      active: true,
-      assignedClasses: ['التاسع الأساسي', 'العاشر الثانوي'],
-      assignedSubjects: ['اللغة العربية', 'اللغة الإنكليزية'],
-      permissions: buildDefaultPermissions('teacher'),
-      createdAt: '2026-09-02',
-    },
     'u-student-1': {
       id: 'u-student-1',
-      username: 'student',
-      password: '123',
+      username: 'stu1001',
+      passwordHash: STUDENT_HASH,
       fullName: 'أحمد إبراهيم خليل',
       role: 'student',
       title: 'طالب — الصف التاسع الأساسي (أ)',
       phone: '0944112233',
-      avatarUrl: undefined,
       active: true,
       studentId: 'stu-1001',
-      permissions: buildDefaultPermissions('student'),
-      createdAt: '2026-09-05',
-    },
-    'u-student-2': {
-      id: 'u-student-2',
-      username: 'fatima',
-      password: '123',
-      fullName: 'فاطمة مصطفى علي',
-      role: 'student',
-      title: 'طالبة — الصف التاسع الأساسي (أ)',
-      phone: '0933445566',
-      avatarUrl: girlAvatar,
-      active: true,
-      studentId: 'stu-1002',
       permissions: buildDefaultPermissions('student'),
       createdAt: '2026-09-05',
     },
@@ -114,12 +95,12 @@ export function createSeedDatabase(): SchoolDatabase {
       parentPhone: '0944112233',
       academicYear: '2026-2027',
       qrToken: generateStudentQrToken('1001'),
-      avatarUrl: undefined,
       tuitionTotalUsd: 650,
       tuitionTotalSyp: 6500000,
       excellencePoints: 45,
       behaviorNotesCount: 0,
       birthDate: '2012-03-14',
+      busRouteId: 'bus-1',
     },
     'stu-1002': {
       id: 'stu-1002',
@@ -132,12 +113,12 @@ export function createSeedDatabase(): SchoolDatabase {
       parentPhone: '0933445566',
       academicYear: '2026-2027',
       qrToken: generateStudentQrToken('1002'),
-      avatarUrl: girlAvatar,
       tuitionTotalUsd: 650,
       tuitionTotalSyp: 6500000,
       excellencePoints: 60,
       behaviorNotesCount: 0,
       birthDate: '2012-06-22',
+      busRouteId: 'bus-1',
     },
     'stu-1003': {
       id: 'stu-1003',
@@ -155,6 +136,7 @@ export function createSeedDatabase(): SchoolDatabase {
       excellencePoints: 30,
       behaviorNotesCount: 1,
       birthDate: '2012-01-19',
+      busRouteId: 'bus-2',
     },
     'stu-1004': {
       id: 'stu-1004',
@@ -172,6 +154,7 @@ export function createSeedDatabase(): SchoolDatabase {
       excellencePoints: 50,
       behaviorNotesCount: 0,
       birthDate: '2012-09-08',
+      busRouteId: 'bus-2',
     },
     'stu-1005': {
       id: 'stu-1005',
@@ -189,6 +172,7 @@ export function createSeedDatabase(): SchoolDatabase {
       excellencePoints: 40,
       behaviorNotesCount: 0,
       birthDate: '2011-05-11',
+      busRouteId: 'bus-3',
     },
     'stu-1006': {
       id: 'stu-1006',
@@ -206,6 +190,7 @@ export function createSeedDatabase(): SchoolDatabase {
       excellencePoints: 55,
       behaviorNotesCount: 0,
       birthDate: '2011-11-30',
+      busRouteId: 'bus-3',
     },
     'stu-1007': {
       id: 'stu-1007',
@@ -223,6 +208,7 @@ export function createSeedDatabase(): SchoolDatabase {
       excellencePoints: 70,
       behaviorNotesCount: 0,
       birthDate: '2009-02-04',
+      busRouteId: 'bus-1',
     },
     'stu-1008': {
       id: 'stu-1008',
@@ -240,6 +226,7 @@ export function createSeedDatabase(): SchoolDatabase {
       excellencePoints: 65,
       behaviorNotesCount: 0,
       birthDate: '2009-07-17',
+      busRouteId: 'bus-2',
     },
   };
 
@@ -254,7 +241,6 @@ export function createSeedDatabase(): SchoolDatabase {
   };
 
   const grades: SchoolDatabase['grades'] = {
-    // أحمد إبراهيم خليل (stu-1001)
     'g-101': { id: 'g-101', studentId: 'stu-1001', studentName: 'أحمد إبراهيم خليل', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'oral', score: 19, maxScore: 20, date: '2026-12-01', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 10 },
     'g-102': { id: 'g-102', studentId: 'stu-1001', studentName: 'أحمد إبراهيم خليل', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'quiz', score: 26, maxScore: 30, date: '2026-12-07', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 8 },
     'g-103': { id: 'g-103', studentId: 'stu-1001', studentName: 'أحمد إبراهيم خليل', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'exam', score: 45, maxScore: 50, date: '2026-12-16', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 4 },
@@ -265,22 +251,14 @@ export function createSeedDatabase(): SchoolDatabase {
     'g-108': { id: 'g-108', studentId: 'stu-1001', studentName: 'أحمد إبراهيم خليل', className: 'التاسع الأساسي', subject: 'اللغة العربية', term: 'الفصل الأول', type: 'exam', score: 46, maxScore: 50, date: '2026-12-19', recordedBy: 'أ. ريم عبد الله حسين', timestamp: now - 86400000 * 2 },
     'g-109': { id: 'g-109', studentId: 'stu-1001', studentName: 'أحمد إبراهيم خليل', className: 'التاسع الأساسي', subject: 'اللغة الإنكليزية', term: 'الفصل الأول', type: 'quiz', score: 27, maxScore: 30, date: '2026-12-11', recordedBy: 'أ. ريم عبد الله حسين', timestamp: now - 86400000 * 6 },
     'g-110': { id: 'g-110', studentId: 'stu-1001', studentName: 'أحمد إبراهيم خليل', className: 'التاسع الأساسي', subject: 'اللغة الإنكليزية', term: 'الفصل الأول', type: 'exam', score: 44, maxScore: 50, date: '2026-12-20', recordedBy: 'أ. ريم عبد الله حسين', timestamp: now - 86400000 * 2 },
-
-    // فاطمة مصطفى علي (stu-1002)
     'g-201': { id: 'g-201', studentId: 'stu-1002', studentName: 'فاطمة مصطفى علي', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'oral', score: 20, maxScore: 20, date: '2026-12-01', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 10 },
     'g-202': { id: 'g-202', studentId: 'stu-1002', studentName: 'فاطمة مصطفى علي', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'quiz', score: 29, maxScore: 30, date: '2026-12-07', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 8 },
     'g-203': { id: 'g-203', studentId: 'stu-1002', studentName: 'فاطمة مصطفى علي', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'exam', score: 49, maxScore: 50, date: '2026-12-16', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 4 },
     'g-204': { id: 'g-204', studentId: 'stu-1002', studentName: 'فاطمة مصطفى علي', className: 'التاسع الأساسي', subject: 'الفيزياء', term: 'الفصل الأول', type: 'exam', score: 47, maxScore: 50, date: '2026-12-18', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 3 },
     'g-205': { id: 'g-205', studentId: 'stu-1002', studentName: 'فاطمة مصطفى علي', className: 'التاسع الأساسي', subject: 'اللغة العربية', term: 'الفصل الأول', type: 'exam', score: 48, maxScore: 50, date: '2026-12-19', recordedBy: 'أ. ريم عبد الله حسين', timestamp: now - 86400000 * 2 },
-
-    // عمر حسن الداوود (stu-1003)
     'g-301': { id: 'g-301', studentId: 'stu-1003', studentName: 'عمر حسن الداوود', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'exam', score: 38, maxScore: 50, date: '2026-12-16', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 4 },
     'g-302': { id: 'g-302', studentId: 'stu-1003', studentName: 'عمر حسن الداوود', className: 'التاسع الأساسي', subject: 'الفيزياء', term: 'الفصل الأول', type: 'exam', score: 40, maxScore: 50, date: '2026-12-18', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 3 },
-
-    // ليان سليمان الأحمد (stu-1004)
     'g-401': { id: 'g-401', studentId: 'stu-1004', studentName: 'ليان سليمان الأحمد', className: 'التاسع الأساسي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'exam', score: 46, maxScore: 50, date: '2026-12-16', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 4 },
-
-    // البكالوريا العلمي
     'g-701': { id: 'g-701', studentId: 'stu-1007', studentName: 'زين العابدين محمود رشيد', className: 'البكالوريا العلمي', subject: 'الرياضيات', term: 'الفصل الأول', type: 'exam', score: 48, maxScore: 50, date: '2026-12-17', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 3 },
     'g-801': { id: 'g-801', studentId: 'stu-1008', studentName: 'آية ناصر العيسى', className: 'البكالوريا العلمي', subject: 'الفيزياء', term: 'الفصل الأول', type: 'exam', score: 47, maxScore: 50, date: '2026-12-17', recordedBy: 'أ. سامر يوسف العلي', timestamp: now - 86400000 * 3 },
   };
@@ -314,16 +292,6 @@ export function createSeedDatabase(): SchoolDatabase {
       category: 'announcement',
       createdAt: `${today} 09:00`,
       timestamp: now - 3600000 * 2,
-      readBy: [],
-    },
-    'notif-4': {
-      id: 'notif-4',
-      recipientStudentId: 'stu-1002',
-      title: 'تهنئة بالتميز في الرياضيات',
-      message: 'حصلت الطالبة فاطمة مصطفى علي على 49 من 50 — المركز الأول على الشعبة.',
-      category: 'grade',
-      createdAt: '2026-12-20 12:15',
-      timestamp: now - 86400000,
       readBy: [],
     },
   };
@@ -375,6 +343,65 @@ export function createSeedDatabase(): SchoolDatabase {
     },
   };
 
+  const studyMaterials: SchoolDatabase['studyMaterials'] = {
+    'mat-1': {
+      id: 'mat-1',
+      className: 'التاسع الأساسي',
+      subject: 'الرياضيات',
+      title: 'ملخص قواعد المعادلات والمتراجحات',
+      kind: 'ملخص',
+      url: 'https://dairak-school.example/materials/math-9-summary',
+      uploadedBy: 'أ. سامر يوسف العلي',
+      createdAt: today,
+    },
+    'mat-2': {
+      id: 'mat-2',
+      className: 'البكالوريا العلمي',
+      subject: 'الفيزياء',
+      title: 'أوراق عمل شاملة — الكهرباء والمغناطيسية',
+      kind: 'أوراق عمل',
+      url: 'https://dairak-school.example/materials/physics-12-sheets',
+      uploadedBy: 'أ. سامر يوسف العلي',
+      createdAt: today,
+    },
+  };
+
+  const busRoutes: SchoolDatabase['busRoutes'] = {
+    'bus-1': {
+      id: 'bus-1',
+      routeName: 'الخط الأول — الحي الشرقي والوسط',
+      busCode: 'BUS-01',
+      driverName: 'محمود خليل العيسى',
+      driverPhone: '0944556611',
+      morningTime: '07:10',
+      returnTime: '13:45',
+      stops: ['ساحة الحرية', 'دوار البلدية', 'مفرق المشفى', 'مدرسة ديرك الخاصة'],
+      capacity: 28,
+    },
+    'bus-2': {
+      id: 'bus-2',
+      routeName: 'الخط الثاني — الحي الغربي والأمل',
+      busCode: 'BUS-02',
+      driverName: 'ياسين إبراهيم حمدو',
+      driverPhone: '0933778822',
+      morningTime: '07:15',
+      returnTime: '13:50',
+      stops: ['شارع الوحدة', 'حديقة الأمل', 'دوار الكورنيش', 'مدرسة ديرك الخاصة'],
+      capacity: 24,
+    },
+    'bus-3': {
+      id: 'bus-3',
+      routeName: 'الخط الثالث — الريف الشمالي القريب',
+      busCode: 'BUS-03',
+      driverName: 'فهد سعيد عبد الله',
+      driverPhone: '0988443311',
+      morningTime: '07:00',
+      returnTime: '14:00',
+      stops: ['المدخل الشمالي', 'مفرق الجامعة', 'حي النور', 'مدرسة ديرك الخاصة'],
+      capacity: 30,
+    },
+  };
+
   const behavior: SchoolDatabase['behavior'] = {
     'bh-1': {
       id: 'bh-1',
@@ -418,7 +445,7 @@ export function createSeedDatabase(): SchoolDatabase {
       body: 'اعتباراً من صباح يوم الأحد، يرجى من جميع الطلاب إحضار بطاقة الطالب الذكية لإبرازها عند البوابة الرئيسية لتوثيق الحضور وإشعار أولياء الأمور فورياً.',
       audience: 'الجميع',
       priority: 'important',
-      author: 'أ. عبد الرحمن الحسن — المدير العام',
+      author: 'إدارة مدرسة ديرك الخاصة',
       date: today,
       timestamp: now - 3600000 * 5,
     },
@@ -446,7 +473,7 @@ export function createSeedDatabase(): SchoolDatabase {
       method: 'نقدي',
       description: 'الدفعة الأولى من القسط المدرسي للعام الدراسي 2026-2027',
       date: '2026-10-05',
-      recordedBy: 'أ. عبد الرحمن الحسن',
+      recordedBy: 'المدير العام',
       timestamp: now - 86400000 * 40,
     },
     'pay-2': {
@@ -460,7 +487,7 @@ export function createSeedDatabase(): SchoolDatabase {
       method: 'تحويل بنكي',
       description: 'سداد القسط السنوي كاملاً مع حسم التميز',
       date: '2026-10-12',
-      recordedBy: 'أ. عبد الرحمن الحسن',
+      recordedBy: 'المدير العام',
       timestamp: now - 86400000 * 35,
     },
     'pay-3': {
@@ -474,7 +501,7 @@ export function createSeedDatabase(): SchoolDatabase {
       method: 'نقدي',
       description: 'دفعة جزئية بالليرة السورية — القسط الأول',
       date: '2026-11-02',
-      recordedBy: 'أ. عبد الرحمن الحسن',
+      recordedBy: 'المدير العام',
       timestamp: now - 86400000 * 20,
     },
     'pay-4': {
@@ -488,7 +515,7 @@ export function createSeedDatabase(): SchoolDatabase {
       method: 'شام كاش',
       description: 'القسط الأول — شهادة الثانوية العامة (الفرع العلمي)',
       date: '2026-11-18',
-      recordedBy: 'أ. عبد الرحمن الحسن',
+      recordedBy: 'المدير العام',
       timestamp: now - 86400000 * 12,
     },
   };
@@ -496,10 +523,11 @@ export function createSeedDatabase(): SchoolDatabase {
   return {
     meta: {
       schoolName: 'مدرسة ديرك الخاصة',
+      schoolNameEn: 'DAIRAK SCHOOL',
       academicYear: '2026-2027',
       exchangeRateSypPerUsd: 10000,
       gateLateTime: '08:05',
-      principalName: 'أ. عبد الرحمن الحسن',
+      principalName: 'إدارة مدرسة ديرك الخاصة',
     },
     users,
     students,
@@ -508,6 +536,8 @@ export function createSeedDatabase(): SchoolDatabase {
     notifications,
     timetable,
     homework,
+    studyMaterials,
+    busRoutes,
     behavior,
     announcements,
     payments,

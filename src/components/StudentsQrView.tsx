@@ -6,20 +6,17 @@ import { canWrite, filterStudentsForUser } from '../utils/permissions';
 import { SCHOOL_CLASSES } from '../data/seedData';
 import { QrCodeCanvas } from './common/QrCodeCanvas';
 import { Avatar } from './common/Avatar';
-import schoolCrest from '../assets/images/school_crest_emblem_1798112792603.jpg';
 
 const VipStudentIdCard: React.FC<{ student: StudentRecord; schoolName: string }> = ({ student, schoolName }) => (
   <div className="print-avoid-break rounded-2xl border border-amber-500/40 bg-white text-slate-900 overflow-hidden shadow-sm print-shadow-none flex flex-col">
     <div className="bg-gradient-to-l from-slate-950 via-blue-950 to-slate-900 px-4 py-3 text-white flex items-center justify-between">
       <div className="flex items-center gap-2.5">
-        <img
-          src={schoolCrest}
-          alt="شعار المدرسة"
-          className="w-8 h-8 rounded-lg object-cover border border-amber-400/50"
-        />
+        <div className="w-8 h-8 rounded-lg bg-white/10 border border-amber-400/50 text-amber-300 flex items-center justify-center font-display font-bold text-xs shrink-0">
+          DS
+        </div>
         <div>
           <p className="font-display font-bold text-sm leading-tight">{schoolName}</p>
-          <p className="text-[10px] text-amber-300 font-medium">بطاقة طالب ذكية · VIP ID</p>
+          <p className="text-[10px] text-amber-300 font-mono tracking-wider">DAIRAK SCHOOL · VIP ID</p>
         </div>
       </div>
       <span className="text-[10px] font-mono tabular-nums text-slate-300">{student.academicYear}</span>
@@ -29,7 +26,6 @@ const VipStudentIdCard: React.FC<{ student: StudentRecord; schoolName: string }>
       <div className="flex items-center gap-3 min-w-0">
         <Avatar
           name={student.fullName}
-          src={student.avatarUrl}
           size="lg"
           tone={student.gender === 'female' ? 'gold' : 'blue'}
         />

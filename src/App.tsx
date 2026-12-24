@@ -17,6 +17,7 @@ import { TimetableView, HomeworkView } from './components/TimetableHomeworkView'
 import { BehaviorView, AnnouncementsView } from './components/BehaviorAnnouncementsView';
 import { AccountingView } from './components/AccountingView';
 import { NotificationsView } from './components/NotificationsView';
+import { BusRoutesView } from './components/BusRoutesView';
 import { ToastContainer } from './components/common/ToastContainer';
 
 const SchoolRouter: React.FC = () => {
@@ -59,6 +60,9 @@ const SchoolRouter: React.FC = () => {
       break;
     case 'behavior':
       view = <BehaviorView />;
+      break;
+    case 'bus_routes':
+      view = <BusRoutesView />;
       break;
     case 'announcements':
       view = <AnnouncementsView />;

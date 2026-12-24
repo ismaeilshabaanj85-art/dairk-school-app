@@ -13,6 +13,7 @@ import { useSchool } from '../context/SchoolContext';
 import { GradeType, StudentRecord } from '../types/school';
 import { canWrite, filterGradesForUser, filterStudentsForUser } from '../utils/permissions';
 import { getTodayIso, matchStudentByArabicName } from '../utils/arabicMatch';
+import { sanitizeExcelCell } from '../utils/security';
 import { SCHOOL_SUBJECTS } from '../data/seedData';
 
 interface ParsedRowPreview {
@@ -87,7 +88,7 @@ export const GradesUploaderView: React.FC = () => {
           keys.find((k) => k.includes('علام') || k.includes('درج') || k.toLowerCase().includes('score') || k.toLowerCase().includes('grade')) ??
           keys[1];
 
-        const rawName = String(obj[nameKey] ?? '').trim();
+        const rawName = sanitizeExcelCell(obj[nameKey], 120);
         const rawScore = Number(obj[scoreKey]);
         if (!rawName || Number.isNaN(rawScore)) return null;
 

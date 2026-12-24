@@ -280,7 +280,7 @@ export const GateScannerView: React.FC = () => {
           {lastScanned && (
             <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-slate-900 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
-                <Avatar name={lastScanned.student.fullName} src={lastScanned.student.avatarUrl} size="lg" tone="emerald" />
+                <Avatar name={lastScanned.student.fullName} size="lg" tone="emerald" />
                 <div>
                   <div className="flex items-center gap-2 text-xs font-semibold">
                     {lastScanned.record.status === 'present' ? (

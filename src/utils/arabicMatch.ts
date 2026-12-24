@@ -110,9 +110,9 @@ export function matchStudentByArabicName(
 }
 
 /**
- * Generates a deterministic signed QR token: DERIK-STU-<ID>-<SIGNATURE>
+ * Generates a deterministic signed QR token: DAIRAK-STU-<ID>-<SIGNATURE>
  */
-const QR_SECRET_SALT = 'DERIK_SCHOOL_2026_SECURE';
+const QR_SECRET_SALT = 'DAIRAK_SCHOOL_2026_SECURE';
 
 function simpleHashSignature(input: string): string {
   let h1 = 0xdeadbeef ^ input.length;
@@ -130,20 +130,20 @@ function simpleHashSignature(input: string): string {
 export function generateStudentQrToken(studentCode: string): string {
   const cleanCode = studentCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   const sig = simpleHashSignature(`${cleanCode}:${QR_SECRET_SALT}`);
-  return `DERIK-STU-${cleanCode}-${sig}`;
+  return `DAIRAK-STU-${cleanCode}-${sig}`;
 }
 
 export function parseStudentQrToken(raw: string): { code: string; validSignature: boolean } | null {
   const cleaned = raw.trim().toUpperCase();
-  const match = cleaned.match(/^DERIK-STU-([A-Z0-9_]+)-([A-F0-9]{8})$/);
+  const match = cleaned.match(/^(?:DAIRAK|DERIK)-STU-([A-Z0-9_]+)-([A-F0-9]{8})$/);
   if (match) {
     const code = match[1];
     const sig = match[2];
     const expected = simpleHashSignature(`${code}:${QR_SECRET_SALT}`);
     return { code, validSignature: sig === expected };
   }
-  // Allow short code lookup like DERIK-STU-1001 or 1001
-  const shortMatch = cleaned.match(/^(?:DERIK-STU-)?([A-Z0-9_]+)$/);
+  // Allow short code lookup like DAIRAK-STU-1001 or 1001
+  const shortMatch = cleaned.match(/^(?:(?:DAIRAK|DERIK)-STU-)?([A-Z0-9_]+)$/);
   if (shortMatch) {
     return { code: shortMatch[1], validSignature: false };
   }

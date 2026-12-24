@@ -9,6 +9,7 @@ import {
   CalendarDays,
   BookOpenCheck,
   Sparkles,
+  Bus,
   Megaphone,
   Wallet,
   Bell,
@@ -28,7 +29,6 @@ import { ModuleKey, ROLE_LABELS } from '../types/school';
 import { canAccess, filterNotificationsForUser } from '../utils/permissions';
 import { Avatar } from './common/Avatar';
 import { DeveloperBadge } from './common/DeveloperBadge';
-import schoolCrest from '../assets/images/school_crest_emblem_1798112792603.jpg';
 
 interface NavItem {
   key: ModuleKey;
@@ -38,15 +38,16 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: 'dashboard', label: 'لوحة التحكم', shortLabel: 'الرئيسية', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
-  { key: 'users', label: 'المستخدمون والصلاحيات', shortLabel: 'الصلاحيات', icon: <Users className="w-[18px] h-[18px]" /> },
+  { key: 'dashboard', label: 'لوحة القيادة الذكية', shortLabel: 'الرئيسية', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
+  { key: 'users', label: 'إدارة الحسابات والصلاحيات', shortLabel: 'الصلاحيات', icon: <Users className="w-[18px] h-[18px]" /> },
   { key: 'students_qr', label: 'الطلاب وبطاقات QR', shortLabel: 'البطاقات', icon: <QrCode className="w-[18px] h-[18px]" /> },
-  { key: 'gate_scanner', label: 'ماسح الحضور (QR)', shortLabel: 'الماسح', icon: <ScanLine className="w-[18px] h-[18px]" /> },
+  { key: 'gate_scanner', label: 'ماسح الحضور والباركود', shortLabel: 'الماسح', icon: <ScanLine className="w-[18px] h-[18px]" /> },
   { key: 'grades', label: 'رصد ورفع العلامات', shortLabel: 'العلامات', icon: <FileSpreadsheet className="w-[18px] h-[18px]" /> },
   { key: 'report_card', label: 'الجلاء المدرسي الرسمي', shortLabel: 'الجلاء', icon: <FileText className="w-[18px] h-[18px]" /> },
   { key: 'timetable', label: 'البرنامج الأسبوعي', shortLabel: 'البرنامج', icon: <CalendarDays className="w-[18px] h-[18px]" /> },
-  { key: 'homework', label: 'الواجبات المنزلية', shortLabel: 'الواجبات', icon: <BookOpenCheck className="w-[18px] h-[18px]" /> },
+  { key: 'homework', label: 'الواجبات والملفات', shortLabel: 'الواجبات', icon: <BookOpenCheck className="w-[18px] h-[18px]" /> },
   { key: 'behavior', label: 'السلوك ونقاط التميز', shortLabel: 'السلوك', icon: <Sparkles className="w-[18px] h-[18px]" /> },
+  { key: 'bus_routes', label: 'إدارة الحافلات', shortLabel: 'الحافلات', icon: <Bus className="w-[18px] h-[18px]" /> },
   { key: 'announcements', label: 'لوحة الإعلانات', shortLabel: 'الإعلانات', icon: <Megaphone className="w-[18px] h-[18px]" /> },
   { key: 'accounting', label: 'الأقساط والمحاسبة', shortLabel: 'المحاسبة', icon: <Wallet className="w-[18px] h-[18px]" /> },
   { key: 'notifications', label: 'مركز الإشعارات', shortLabel: 'الإشعارات', icon: <Bell className="w-[18px] h-[18px]" /> },
@@ -87,10 +88,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     return userNotifications.filter((n) => !(n.readBy ?? []).includes(currentUser.id)).length;
   }, [userNotifications, currentUser]);
 
-  const mobileBottomNav = useMemo(() => {
-    return visibleNav.slice(0, 5);
-  }, [visibleNav]);
-
+  const mobileBottomNav = useMemo(() => visibleNav.slice(0, 5), [visibleNav]);
   const currentNavMeta = NAV_ITEMS.find((n) => n.key === activeModule);
 
   const handleSelectNav = (key: ModuleKey) => {
@@ -111,15 +109,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       >
         <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={schoolCrest}
-              alt="شعار مدرسة ديرك الخاصة"
-              className="w-9 h-9 rounded-lg object-cover border border-amber-500/35 shrink-0"
-            />
+            <div className="w-9 h-9 rounded-lg bg-slate-900 dark:bg-blue-600 text-amber-400 dark:text-white flex items-center justify-center font-display font-bold text-xs border border-amber-500/40 shrink-0">
+              DS
+            </div>
             {!sidebarCollapsed && (
-              <span className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
-                {db.meta.schoolName}
-              </span>
+              <div className="min-w-0">
+                <span className="block font-display font-bold text-sm text-slate-900 dark:text-white truncate leading-tight">
+                  {db.meta.schoolName}
+                </span>
+                <span className="block font-mono text-[9px] tracking-[0.18em] text-amber-700 dark:text-amber-400 truncate mt-0.5">
+                  {db.meta.schoolNameEn}
+                </span>
+              </div>
             )}
           </div>
           <button
@@ -159,9 +160,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 {!sidebarCollapsed && item.key === 'notifications' && unreadCount > 0 && (
                   <span
                     className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums flex items-center justify-center ${
-                      isActive
-                        ? 'bg-white text-blue-700'
-                        : 'bg-amber-500 text-slate-950'
+                      isActive ? 'bg-white text-blue-700' : 'bg-amber-500 text-slate-950'
                     }`}
                   >
                     {unreadCount}
@@ -172,12 +171,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           })}
         </nav>
 
-        {/* Active User Footer */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
           <div className={`flex items-center gap-2.5 ${sidebarCollapsed ? 'justify-center' : ''}`}>
             <Avatar
               name={currentUser.fullName}
-              src={currentUser.avatarUrl}
               size="sm"
               tone={currentUser.role === 'principal' ? 'gold' : currentUser.role === 'supervisor' ? 'emerald' : 'blue'}
             />
@@ -196,7 +193,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             type="button"
             onClick={logout}
             title="تسجيل الخروج"
-            className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/30 dark:hover:text-rose-300 dark:hover:border-rose-900/50 transition-colors cursor-pointer`}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/30 dark:hover:text-rose-300 dark:hover:border-rose-900/50 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             {!sidebarCollapsed && <span>تسجيل الخروج</span>}
@@ -215,7 +212,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-full border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-xl">
             <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <img src={schoolCrest} alt="شعار المدرسة" className="w-8 h-8 rounded-lg object-cover border border-amber-500/35" />
+                <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-blue-600 text-amber-400 dark:text-white flex items-center justify-center font-display font-bold text-xs border border-amber-500/40 shrink-0">
+                  DS
+                </div>
                 <span className="font-display font-bold text-sm truncate">{db.meta.schoolName}</span>
               </div>
               <button
@@ -266,7 +265,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Header */}
         <header className="no-print sticky top-0 z-30 h-16 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -289,7 +287,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Compact Cloud / Offline Sync Indicator (real live connection state) */}
             <div
               className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 px-2 py-1"
               title={
@@ -318,7 +315,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               </span>
             </div>
 
-            {/* Notification Bell */}
             <div className="relative">
               <button
                 type="button"
@@ -379,7 +375,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               )}
             </div>
 
-            {/* Light / Dark Toggle */}
             <button
               type="button"
               onClick={toggleTheme}
@@ -391,12 +386,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </div>
         </header>
 
-        {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
 
-        {/* Mobile Quick Bottom Navigation Bar (APK-ready) */}
         <nav
           aria-label="التنقل السريع"
           className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur grid grid-cols-5"

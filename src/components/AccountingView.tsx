@@ -4,7 +4,6 @@ import { useSchool } from '../context/SchoolContext';
 import { CurrencyCode, PaymentRecord } from '../types/school';
 import { canAccess, canWrite } from '../utils/permissions';
 import { formatCurrency, getTodayIso } from '../utils/arabicMatch';
-import schoolCrest from '../assets/images/school_crest_emblem_1798112792603.jpg';
 
 export const AccountingView: React.FC = () => {
   const { db, currentUser, recordPayment, pushToast } = useSchool();
@@ -156,7 +155,9 @@ export const AccountingView: React.FC = () => {
         <div className="rounded-2xl border-2 border-amber-500/50 bg-white text-slate-900 p-6 space-y-4 shadow-sm print-shadow-none">
           <div className="flex items-start justify-between border-b border-slate-200 pb-4">
             <div className="flex items-center gap-3">
-              <img src={schoolCrest} alt="شعار المدرسة" className="w-12 h-12 rounded-lg object-cover border border-amber-400/50" />
+              <div className="w-12 h-12 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center font-display font-bold text-base border border-amber-500/50 shrink-0">
+                DS
+              </div>
               <div>
                 <h3 className="font-display font-bold text-lg">{db.meta.schoolName}</h3>
                 <p className="text-xs font-semibold text-amber-700">إيصال قبض رسمي — {receipt.receiptNo}</p>

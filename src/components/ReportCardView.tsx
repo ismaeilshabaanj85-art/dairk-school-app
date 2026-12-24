@@ -3,7 +3,6 @@ import { Printer } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { computeStudentReport } from '../utils/arabicMatch';
 import { filterStudentsForUser } from '../utils/permissions';
-import schoolCrest from '../assets/images/school_crest_emblem_1798112792603.jpg';
 
 export const ReportCardView: React.FC = () => {
   const { db, currentUser } = useSchool();
@@ -87,15 +86,16 @@ export const ReportCardView: React.FC = () => {
         {/* Official Crest Header */}
         <div className="flex items-center justify-between border-b-2 border-amber-600 pb-5 gap-4">
           <div className="flex items-center gap-4">
-            <img
-              src={schoolCrest}
-              alt="شعار مدرسة ديرك الخاصة"
-              className="w-16 h-16 rounded-xl object-cover border border-amber-500/40"
-            />
+            <div className="w-14 h-14 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center font-display font-extrabold text-xl border border-amber-500/50 shrink-0">
+              DS
+            </div>
             <div>
               <h2 className="font-display font-bold text-2xl text-slate-900">
                 {db.meta.schoolName}
               </h2>
+              <p className="font-mono text-[11px] tracking-[0.18em] text-slate-500 mt-0.5">
+                {db.meta.schoolNameEn}
+              </p>
               <p className="text-sm font-semibold text-amber-700 mt-0.5">
                 كشف العلامات والجلاء المدرسي الرسمي — {term}
               </p>

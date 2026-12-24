@@ -7,9 +7,10 @@ import {
   GraduationCap,
   Award,
   ArrowLeft,
-  CalendarDays,
+  Bus,
   Megaphone,
   QrCode,
+  BarChart3,
 } from 'lucide-react';
 import { useSchool } from '../context/SchoolContext';
 import { ROLE_LABELS } from '../types/school';
@@ -56,11 +57,31 @@ export const DashboardView: React.FC = () => {
   const todayAttendance = visibleAttendance.filter((a) => a.date === today);
   const presentToday = todayAttendance.filter((a) => a.status === 'present').length;
   const lateToday = todayAttendance.filter((a) => a.status === 'late').length;
+  const attendanceDenominator = Math.max(1, visibleStudents.length);
+  const presentRate = Math.min(100, Math.round((presentToday / attendanceDenominator) * 100));
+  const lateRate = Math.min(100, Math.round((lateToday / attendanceDenominator) * 100));
 
   const avgPercent = useMemo(() => {
     if (visibleGrades.length === 0) return 0;
     const total = visibleGrades.reduce((sum, g) => sum + (g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0), 0);
     return Math.round((total / visibleGrades.length) * 10) / 10;
+  }, [visibleGrades]);
+
+  // Subject analytics bar chart data
+  const subjectStats = useMemo(() => {
+    const map = new Map<string, { sum: number; count: number }>();
+    for (const g of visibleGrades) {
+      const pct = g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0;
+      const prev = map.get(g.subject) ?? { sum: 0, count: 0 };
+      map.set(g.subject, { sum: prev.sum + pct, count: prev.count + 1 });
+    }
+    return Array.from(map.entries())
+      .map(([subject, s]) => ({
+        subject,
+        avg: Math.round((s.sum / s.count) * 10) / 10,
+        count: s.count,
+      }))
+      .sort((a, b) => b.avg - a.avg);
   }, [visibleGrades]);
 
   const totalUsdCollected = useMemo(
@@ -81,23 +102,23 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Executive Welcome Header */}
+      {/* Executive Welcome Banner */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {db.meta.schoolName} · {ROLE_LABELS[currentUser.role]} · العام الدراسي {db.meta.academicYear}
+            {db.meta.schoolName} · {db.meta.schoolNameEn} · {ROLE_LABELS[currentUser.role]}
           </p>
           <h1 className="font-display font-bold text-2xl text-slate-900 dark:text-white mt-1">
             أهلاً بك، {currentUser.fullName}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {currentUser.role === 'principal'
-              ? 'مركز القيادة الإداري الشامل — متابعة الحضور، الصلاحيات، العلامات، والمحاسبة لحظياً.'
+              ? 'مركز القيادة الإداري الشامل — تحكم كامل بالحسابات، الحضور، العلامات، الحافلات، والمحاسبة.'
               : currentUser.role === 'supervisor'
-                ? 'بيئة عمل الموجّه التربوي المعزولة — جاهز لمسح بطاقات البوابة ورصد السلوك والعلامات.'
+                ? 'بيئة عمل الموجّه التربوي المعزولة — ماسح البوابة، السلوك، الحافلات، ورصد العلامات.'
                 : currentUser.role === 'teacher'
                   ? `صفوفك المخصّصة: ${(currentUser.assignedClasses ?? []).join('، ') || 'غير محددة'} · موادك: ${(currentUser.assignedSubjects ?? []).join('، ') || 'غير محددة'}.`
-                  : 'حساب الطالب وولي الأمر المعزول — يمكنك متابعة الحضور والعلامات والجلاء والواجبات اليومية.'}
+                  : 'حساب الطالب وولي الأمر المعزول — متابعة الحضور، العلامات، الجلاء، والواجبات اليومية.'}
           </p>
         </div>
 
@@ -162,7 +183,7 @@ export const DashboardView: React.FC = () => {
           <p className="mt-2 font-display font-bold text-2xl tabular-nums text-slate-900 dark:text-white">
             {presentToday} <span className="text-sm font-normal text-slate-500">حاضر · {lateToday} متأخر</span>
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">بتاريخ {today}</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">نسبة الانضباط {presentRate}%</p>
         </div>
 
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
@@ -195,7 +216,7 @@ export const DashboardView: React.FC = () => {
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
               <span className="text-xs font-medium">الإشعارات الواردة</span>
-              <CalendarDays className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+              <Bus className="w-4 h-4 text-blue-700 dark:text-blue-400" />
             </div>
             <p className="mt-2 font-display font-bold text-2xl tabular-nums text-slate-900 dark:text-white">
               {visibleNotifications.length}
@@ -205,11 +226,113 @@ export const DashboardView: React.FC = () => {
         )}
       </div>
 
+      {/* Real-Time Analytics Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+              <span>تحليل متوسط العلامات حسب المادة</span>
+            </h2>
+            <span className="text-xs text-slate-500 tabular-nums">{subjectStats.length} مواد</span>
+          </div>
+          {subjectStats.length === 0 ? (
+            <p className="text-sm text-slate-500 py-8 text-center">لا توجد بيانات علامات لعرض التحليل بعد.</p>
+          ) : (
+            <div className="space-y-3.5">
+              {subjectStats.map((item) => (
+                <div key={item.subject} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{item.subject}</span>
+                    <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                      {item.avg}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        item.avg >= 90
+                          ? 'bg-emerald-600 dark:bg-emerald-500'
+                          : item.avg >= 80
+                            ? 'bg-blue-700 dark:bg-blue-500'
+                            : 'bg-amber-500'
+                      }`}
+                      style={{ width: `${Math.min(100, item.avg)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+              توزيع الحضور اليومي
+            </h2>
+            <div className="h-4 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+              <div
+                className="h-full bg-emerald-600"
+                style={{ width: `${presentRate}%` }}
+                title={`حاضر ${presentRate}%`}
+              />
+              <div
+                className="h-full bg-amber-500"
+                style={{ width: `${lateRate}%` }}
+                title={`متأخر ${lateRate}%`}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-3 text-center pt-1">
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+                <p className="text-lg font-display font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {presentToday}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">حاضر</p>
+              </div>
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+                <p className="text-lg font-display font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                  {lateToday}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">متأخر</p>
+              </div>
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+                <p className="text-lg font-display font-bold text-slate-700 dark:text-slate-300 tabular-nums">
+                  {Math.max(0, visibleStudents.length - presentToday - lateToday)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">لم يُسجّل</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+            {canAccess(currentUser, 'bus_routes') && (
+              <button
+                type="button"
+                onClick={() => setActiveModule('bus_routes')}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+              >
+                <Bus className="w-3.5 h-3.5 text-amber-600" />
+                <span>الحافلات</span>
+              </button>
+            )}
+            {canAccess(currentUser, 'students_qr') && (
+              <button
+                type="button"
+                onClick={() => setActiveModule('students_qr')}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+              >
+                <QrCode className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+                <span>بطاقات QR</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Main Content Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left/Primary Column */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Student Digital QR Card Preview (for Student role) */}
           {ownStudent && (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col sm:flex-row items-center gap-6">
               <QrCodeCanvas value={ownStudent.qrToken} size={132} alt={`بطاقة ${ownStudent.fullName}`} />
@@ -221,7 +344,9 @@ export const DashboardView: React.FC = () => {
                 <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                   {ownStudent.className} · شعبة {ownStudent.section} · الرقم #{ownStudent.code}
                 </p>
-                <p className="text-xs font-mono text-slate-500 mt-2">{ownStudent.qrToken}</p>
+                <p dir="ltr" className="text-xs font-mono text-slate-500 mt-2 text-center sm:text-right">
+                  {ownStudent.qrToken}
+                </p>
                 <button
                   type="button"
                   onClick={() => setActiveModule('students_qr')}
@@ -234,7 +359,6 @@ export const DashboardView: React.FC = () => {
             </div>
           )}
 
-          {/* Recent Attendance Table */}
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
@@ -296,20 +420,12 @@ export const DashboardView: React.FC = () => {
                         </td>
                       </tr>
                     ))}
-                  {visibleAttendance.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">
-                        لا توجد سجلات حضور مسجّلة حتى الآن.
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
 
-        {/* Side Column: Announcements & Recent Alerts */}
         <div className="lg:col-span-4 space-y-6">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between mb-4">
@@ -330,15 +446,9 @@ export const DashboardView: React.FC = () => {
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {announcements.map((ann) => (
                 <div key={ann.id} className="py-3 first:pt-0 last:pb-0">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-                    {ann.title}
-                  </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-                    {ann.body}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1.5 tabular-nums">
-                    {ann.audience} · {ann.date}
-                  </p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">{ann.title}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">{ann.body}</p>
+                  <p className="text-[11px] text-slate-400 mt-1.5 tabular-nums">{ann.audience} · {ann.date}</p>
                 </div>
               ))}
             </div>
@@ -346,9 +456,7 @@ export const DashboardView: React.FC = () => {
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
-                أحدث الإشعارات الفورية
-              </h2>
+              <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">أحدث الإشعارات</h2>
               <button
                 type="button"
                 onClick={() => setActiveModule('notifications')}
@@ -361,9 +469,7 @@ export const DashboardView: React.FC = () => {
               {visibleNotifications.slice(0, 4).map((n) => (
                 <div key={n.id} className="pb-3 border-b border-slate-100 dark:border-slate-800 last:border-b-0 last:pb-0">
                   <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{n.title}</p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    {n.message}
-                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">{n.message}</p>
                   <p className="text-[10px] text-slate-400 mt-1 tabular-nums">{n.createdAt}</p>
                 </div>
               ))}

@@ -18,6 +18,7 @@ export type ModuleKey =
   | 'timetable'
   | 'homework'
   | 'behavior'
+  | 'bus_routes'
   | 'announcements'
   | 'accounting'
   | 'notifications';
@@ -28,22 +29,23 @@ export interface ModuleMeta {
   key: ModuleKey;
   label: string;
   description: string;
-  group: 'إدارة النظام' | 'شؤون الطلاب والحضور' | 'الأكاديميات والدرجات' | 'المالية والتواصل';
+  group: 'إدارة النظام' | 'شؤون الطلاب والحضور' | 'الأكاديميات والدرجات' | 'الخدمات والمالية والتواصل';
 }
 
 export const MODULE_LIST: ModuleMeta[] = [
-  { key: 'dashboard', label: 'لوحة التحكم الرئيسية', description: 'ملخص الأداء والإحصاءات اليومية', group: 'إدارة النظام' },
-  { key: 'users', label: 'المستخدمون والصلاحيات', description: 'إنشاء الحسابات وتحديد الصلاحيات التفصيلية', group: 'إدارة النظام' },
+  { key: 'dashboard', label: 'لوحة القيادة الذكية', description: 'ملخص الأداء والمخططات التحليلية اليومية', group: 'إدارة النظام' },
+  { key: 'users', label: 'إدارة الحسابات والصلاحيات', description: 'إنشاء الحسابات وتحديد الصلاحيات التفصيلية', group: 'إدارة النظام' },
   { key: 'students_qr', label: 'الطلاب وبطاقات QR', description: 'سجل الطلاب وتوليد وطباعة البطاقات الذكية', group: 'شؤون الطلاب والحضور' },
-  { key: 'gate_scanner', label: 'ماسح الحضور (QR)', description: 'مسح بطاقات البوابة وتنبيهات الواتساب الفورية', group: 'شؤون الطلاب والحضور' },
+  { key: 'gate_scanner', label: 'ماسح الحضور والباركود', description: 'مسح بطاقات البوابة وتنبيهات الواتساب الفورية', group: 'شؤون الطلاب والحضور' },
   { key: 'behavior', label: 'السلوك ونقاط التميز', description: 'توثيق نقاط التميز والملاحظات السلوكية', group: 'شؤون الطلاب والحضور' },
   { key: 'grades', label: 'رصد ورفع العلامات', description: 'الإدخال اليدوي واستيراد ملفات إكسل الذكي', group: 'الأكاديميات والدرجات' },
   { key: 'report_card', label: 'الجلاء المدرسي الرسمي', description: 'كشف العلامات والترتيب القابل للطباعة A4', group: 'الأكاديميات والدرجات' },
   { key: 'timetable', label: 'البرنامج الأسبوعي', description: 'جدول الحصص الأسبوعي حسب الصف والشعبة', group: 'الأكاديميات والدرجات' },
-  { key: 'homework', label: 'الواجبات المنزلية', description: 'إدارة ومتابعة الواجبات والمهام اليومية', group: 'الأكاديميات والدرجات' },
-  { key: 'announcements', label: 'لوحة الإعلانات', description: 'التعاميم والإعلانات الرسمية للمدرسة', group: 'المالية والتواصل' },
-  { key: 'accounting', label: 'الأقساط والمحاسبة', description: 'رسوم الطلاب وإيصالات الدفع بعملتين SYP / USD', group: 'المالية والتواصل' },
-  { key: 'notifications', label: 'مركز الإشعارات', description: 'تنبيهات الحضور والعلامات الفورية', group: 'المالية والتواصل' },
+  { key: 'homework', label: 'الواجبات والملفات', description: 'إدارة الواجبات المنزلية والمواد الدراسية', group: 'الأكاديميات والدرجات' },
+  { key: 'bus_routes', label: 'إدارة الحافلات والمسارات', description: 'خطوط النقل المدرسي والسائقون والمحطات', group: 'الخدمات والمالية والتواصل' },
+  { key: 'announcements', label: 'لوحة الإعلانات', description: 'التعاميم والإعلانات الرسمية للمدرسة', group: 'الخدمات والمالية والتواصل' },
+  { key: 'accounting', label: 'الأقساط والمحاسبة', description: 'رسوم الطلاب وإيصالات الدفع بعملتين SYP / USD', group: 'الخدمات والمالية والتواصل' },
+  { key: 'notifications', label: 'مركز الإشعارات', description: 'تنبيهات الحضور والعلامات الفورية', group: 'الخدمات والمالية والتواصل' },
 ];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -62,12 +64,12 @@ export const PERMISSION_LABELS: Record<PermissionState, string> = {
 export interface UserAccount {
   id: string;
   username: string;
-  password: string;
+  /** Cryptographic salted SHA-256 password hash (salt$hexDigest). Never plaintext. */
+  passwordHash: string;
   fullName: string;
   role: UserRole;
   title: string;
   phone?: string;
-  avatarUrl?: string;
   active: boolean;
   permissions: ModulePermissions;
   /** Strict isolation for Teacher accounts */
@@ -89,12 +91,12 @@ export interface StudentRecord {
   parentPhone: string;
   academicYear: string;
   qrToken: string;
-  avatarUrl?: string;
   tuitionTotalUsd: number;
   tuitionTotalSyp: number;
   excellencePoints: number;
   behaviorNotesCount: number;
   birthDate?: string;
+  busRouteId?: string;
 }
 
 export type AttendanceStatus = 'present' | 'late' | 'absent' | 'excused';
@@ -132,8 +134,8 @@ export interface GradeRecord {
 
 export interface SchoolNotification {
   id: string;
-  recipientStudentId?: string; // If set, ONLY that student/parent account sees it
-  recipientUserId?: string; // Optional direct user target
+  recipientStudentId?: string;
+  recipientUserId?: string;
   recipientRole?: UserRole | 'all';
   title: string;
   message: string;
@@ -147,7 +149,7 @@ export interface TimetableSlot {
   id: string;
   className: string;
   day: 'الأحد' | 'الإثنين' | 'الثلاثاء' | 'الأربعاء' | 'الخميس';
-  period: number; // 1..6
+  period: number;
   timeRange: string;
   subject: string;
   teacherName: string;
@@ -162,7 +164,32 @@ export interface HomeworkItem {
   description: string;
   dueDate: string;
   teacherName: string;
+  attachmentLabel?: string;
+  attachmentUrl?: string;
   createdAt: string;
+}
+
+export interface StudyMaterial {
+  id: string;
+  className: string;
+  subject: string;
+  title: string;
+  kind: 'ملخص' | 'أوراق عمل' | 'مرجع';
+  url: string;
+  uploadedBy: string;
+  createdAt: string;
+}
+
+export interface BusRoute {
+  id: string;
+  routeName: string;
+  busCode: string;
+  driverName: string;
+  driverPhone: string;
+  morningTime: string;
+  returnTime: string;
+  stops: string[];
+  capacity: number;
 }
 
 export interface BehaviorRecord {
@@ -208,9 +235,10 @@ export interface PaymentRecord {
 export interface SchoolDatabase {
   meta: {
     schoolName: string;
+    schoolNameEn: string;
     academicYear: string;
     exchangeRateSypPerUsd: number;
-    gateLateTime: string; // HH:mm
+    gateLateTime: string;
     principalName: string;
   };
   users: Record<string, UserAccount>;
@@ -220,6 +248,8 @@ export interface SchoolDatabase {
   notifications: Record<string, SchoolNotification>;
   timetable: Record<string, TimetableSlot>;
   homework: Record<string, HomeworkItem>;
+  studyMaterials: Record<string, StudyMaterial>;
+  busRoutes: Record<string, BusRoute>;
   behavior: Record<string, BehaviorRecord>;
   announcements: Record<string, AnnouncementItem>;
   payments: Record<string, PaymentRecord>;
